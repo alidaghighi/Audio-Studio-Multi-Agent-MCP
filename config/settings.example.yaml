@@ -1,0 +1,11 @@
+# Example configuration template for Audio Studio Multi-Agent MCP
+# Copy to config/settings.yaml (gitignored) or run `ai-audiostudio install` / `scripts/*/discover.*`
+platform: auto  # auto | windows | macos | linux
+install_root: "<INSTALL_ROOT>"
+audio_studio_path: "<AUDIO_STUDIO_PATH>"
+local_only: true
+host: "127.0.0.1"
+port: 5621
+browser_mode: headed  # headed (default, live visible editing) | headless (opt-in CI/tests)
+block_external_egress: true
+live_pacing_ms: 0

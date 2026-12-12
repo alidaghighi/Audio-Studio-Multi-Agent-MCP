@@ -1,0 +1,430 @@
+"""Cross-platform management CLI (`ai-audiostudio`) for discovery, install, start/stop, diagnostics, drift checks, client config, update, and uninstall."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from ai_audiostudio import __version__
+from ai_audiostudio.audiostudio.capabilities import CapabilityMatrix
+from ai_audiostudio.audiostudio.command_broker import StudioRuntime
+from ai_audiostudio.audiostudio.discovery import (
+    check_prerequisites,
+    run_discovery,
+    sparse_checkout_audio_studio,
+)
+from ai_audiostudio.audiostudio.drift_detector import check_upstream_drift
+from ai_audiostudio.audiostudio.integrity import verify_upstream_integrity
+from ai_audiostudio.platform_paths import (
+    PlatformName,
+    client_config_path,
+    default_install_root,
+    detect_host_platform,
+    find_npm_binary,
+    venv_executable,
+)
+from ai_audiostudio.settings import AppSettings, load_settings, write_local_settings
+
+
+def generate_client_config(
+    client: str,
+    *,
+    install_root: Path,
+    audio_studio_path: Path | None,
+    os_name: PlatformName | None = None,
+    http_port: int = 8765,
+) -> dict[str, Any]:
+    """Generate OS-aware, paths-with-spaces-safe MCP client configuration snippet."""
+    target_os = os_name or detect_host_platform().os_name
+    mcp_exe = venv_executable(install_root, "ai-audiostudio-mcp", os_name=target_os)
+
+    profile_map = {
+        "claude_desktop": "claude_desktop",
+        "cursor": "cursor_vscode",
+        "vscode": "cursor_vscode",
+        "python_agent": "python_agent",
+        "generic_mcp": "generic_mcp",
+        "chatgpt_remote": "chatgpt_remote",
+    }
+    profile = profile_map.get(client, "generic_mcp")
+
+    if client == "chatgpt_remote":
+        return {
+            "client": "chatgpt_remote",
+            "transport": "streamable_http",
+            "local_bind_url": f"http://127.0.0.1:{http_port}/mcp",
+            "auth": "Bearer <stored-in-os-keyring: http_bearer_chatgpt_remote>",
+            "profile": "chatgpt_remote",
+            "notes": [
+                "Streamable HTTP is disabled by default; start with: ai-audiostudio-mcp --transport streamable-http --enable-http --profile chatgpt_remote",
+                "Terminate TLS via an authenticated tunnel (Cloudflare Tunnel or Tailscale Funnel); never expose raw HTTP or Chromium CDP.",
+                "Requires a ChatGPT plan/workspace that supports Custom Remote MCP connectors.",
+            ],
+        }
+
+    env_block: dict[str, str] = {"AI_AUDIOSTUDIO_HOME": str(install_root)}
+    if audio_studio_path:
+        env_block["AUDIO_STUDIO_PATH"] = str(audio_studio_path)
+
+    args = [
+        "--transport",
+        "stdio",
+        "--profile",
+        profile,
+        "--install-root",
+        str(install_root),
+    ]
+
+    if client == "vscode":
+        return {
+            "servers": {
+                "audio-studio": {
+                    "type": "stdio",
+                    "command": str(mcp_exe),
+                    "args": args,
+                    "env": env_block,
+                }
+            }
+        }
+
+    return {
+        "mcpServers": {
+            "audio-studio": {
+                "command": str(mcp_exe),
+                "args": args,
+                "env": env_block,
+            }
+        }
+    }
+
+
+def _cmd_discover(args: argparse.Namespace) -> int:
+    install_root = Path(args.install_root).expanduser().resolve() if args.install_root else default_install_root()
+    settings = load_settings(install_root=install_root, audio_studio_path=args.audio_studio_path)
+    if args.platform != "auto":
+        settings.platform = args.platform
+    if args.sparse_checkout:
+        settings.audio_studio_path = sparse_checkout_audio_studio(settings.install_root)
+    report = run_discovery(settings, write_local_report=True)
+    print(json.dumps(report, indent=2))
+    return 0 if report["upstream"].get("integrity", {}).get("source_tree_clean", False) else 1
+
+
+def _cmd_install(args: argparse.Namespace) -> int:
+    detected = detect_host_platform(args.platform)
+    install_root_default = Path(args.install_root).expanduser().resolve() if args.install_root else default_install_root()
+
+    if not args.non_interactive:
+        print(f"Detected platform: {detected.os_name} ({detected.architecture}), display_available={detected.display_available}")
+        entered_root = input(f"Install root [<INSTALL_ROOT>] ({install_root_default}): ").strip()
+        install_root = Path(entered_root).expanduser().resolve() if entered_root else install_root_default
+    else:
+        install_root = install_root_default
+
+    existing = load_settings(install_root=install_root, audio_studio_path=args.audio_studio_path)
+    as_path = existing.audio_studio_path
+    if args.sparse_checkout:
+        as_path = sparse_checkout_audio_studio(install_root)
+    elif not as_path and not args.non_interactive:
+        entered_as = input("Path to existing local HeyPuter/everything/src/audio-studio (leave blank to sparse-clone): ").strip()
+        if entered_as:
+            as_path = Path(entered_as).expanduser().resolve()
+        else:
+            as_path = sparse_checkout_audio_studio(install_root)
+
+    if not as_path or not (as_path / "package.json").is_file():
+        print("ERROR: Valid <AUDIO_STUDIO_PATH> containing package.json is required.", file=sys.stderr)
+        return 2
+
+    # Verify prerequisites
+    prereqs = check_prerequisites()
+    if not prereqs["node"]["ok"]:
+        print(f"ERROR: Node.js >= 22.12 is required (found: {prereqs['node']['version']}).", file=sys.stderr)
+        return 2
+    if not prereqs["python"]["ok"]:
+        print(f"ERROR: Python >= 3.12 is required (found: {prereqs['python']['version']}).", file=sys.stderr)
+        return 2
+
+    # Install Audio Studio npm dependencies ONLY if node_modules is missing (zero tracked source changes)
+    if not (as_path / "node_modules").is_dir():
+        npm_bin = find_npm_binary()
+        if not npm_bin:
+            print("ERROR: npm binary not found to install Audio Studio dependencies.", file=sys.stderr)
+            return 2
+        print("Installing Audio Studio npm dependencies (node_modules missing)...")
+        proc = subprocess.run([str(npm_bin), "ci"], cwd=str(as_path), check=False)
+        if proc.returncode != 0:
+            subprocess.run([str(npm_bin), "install", "--no-save"], cwd=str(as_path), check=True)
+
+    settings = AppSettings(
+        platform=detected.os_name,
+        install_root=install_root,
+        audio_studio_path=as_path,
+        local_only=True,
+        browser_mode="headless" if args.headless else "headed",
+        block_external_egress=True,
+    )
+    settings.ensure_runtime_dirs()
+    cfg_file = write_local_settings(settings)
+
+    # Ensure local auth token exists in OS keyring / restricted fallback
+    runtime = StudioRuntime(settings)
+    try:
+        _, backend = runtime.secrets.ensure_token("http_bearer_chatgpt_remote")
+        integrity = verify_upstream_integrity(settings.audio_studio_path, settings.upstream_manifest_path)
+    finally:
+        runtime.db.close()
+
+    print(
+        json.dumps(
+            {
+                "installed": True,
+                "version": __version__,
+                "platform": detected.os_name,
+                "browser_mode": settings.browser_mode,
+                "local_only": settings.local_only,
+                "settings_file": cfg_file.name,
+                "secret_backend": backend,
+                "upstream_source_tree_clean": integrity.source_tree_clean,
+                "upstream_commit": integrity.repo_head_sha,
+            },
+            indent=2,
+        )
+    )
+    return 0 if integrity.source_tree_clean else 1
+
+
+def _cmd_configure_client(args: argparse.Namespace) -> int:
+    settings = load_settings(install_root=args.install_root, audio_studio_path=args.audio_studio_path)
+    target_os: PlatformName | None = None if args.platform == "auto" else args.platform
+    snippet = generate_client_config(
+        args.client,
+        install_root=settings.install_root,
+        audio_studio_path=settings.audio_studio_path,
+        os_name=target_os,
+        http_port=settings.http_port,
+    )
+    if args.write:
+        out_path = Path(args.output) if args.output else client_config_path(args.client, os_name=target_os, install_root=settings.install_root)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        existing: dict[str, Any] = {}
+        if out_path.is_file():
+            try:
+                existing = json.loads(out_path.read_text(encoding="utf-8"))
+            except Exception:
+                existing = {}
+        if "mcpServers" in snippet:
+            existing.setdefault("mcpServers", {}).update(snippet["mcpServers"])
+        elif "servers" in snippet:
+            existing.setdefault("servers", {}).update(snippet["servers"])
+        else:
+            existing = snippet
+        out_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote MCP configuration for {args.client} to: {out_path}")
+    else:
+        print(json.dumps(snippet, indent=2))
+    return 0
+
+
+def _cmd_diagnose(args: argparse.Namespace) -> int:
+    settings = load_settings(
+        install_root=args.install_root,
+        audio_studio_path=args.audio_studio_path,
+        browser_mode="headless" if args.headless else None,
+    )
+    runtime = StudioRuntime(settings)
+
+    async def _run() -> dict[str, Any]:
+        try:
+            if args.launch_browser:
+                await runtime.browser.launch(headless=args.headless)
+            return await runtime.session_ops.run_diagnostics(include_drift=args.launch_browser)
+        finally:
+            await runtime.shutdown(stop_server=args.stop_server)
+
+    res = asyncio.run(_run())
+    print(json.dumps(res, indent=2))
+    return 0 if res.get("ok") else 1
+
+
+def _cmd_check_drift(args: argparse.Namespace) -> int:
+    settings = load_settings(
+        install_root=args.install_root,
+        audio_studio_path=args.audio_studio_path,
+        browser_mode="headless" if args.headless else "headed",
+    )
+    runtime = StudioRuntime(settings)
+
+    async def _run() -> dict[str, Any]:
+        try:
+            await runtime.browser.launch(headless=args.headless)
+            caps = CapabilityMatrix(settings.capabilities_path)
+            return await check_upstream_drift(runtime.browser, caps, raise_on_drift=False)
+        finally:
+            await runtime.shutdown(stop_server=True)
+
+    res = asyncio.run(_run())
+    print(json.dumps(res, indent=2))
+    return 0 if res.get("ok") else 1
+
+
+def _cmd_start(args: argparse.Namespace) -> int:
+    settings = load_settings(
+        install_root=args.install_root,
+        audio_studio_path=args.audio_studio_path,
+        browser_mode="headless" if args.headless else "headed",
+    )
+    runtime = StudioRuntime(settings)
+    srv = runtime.supervisor.ensure_running(verify_integrity=True)
+    print(json.dumps({"started": True, "server": srv, "browser_mode": settings.browser_mode}, indent=2))
+    if args.keep_alive:
+        print("Local Audio Studio server running on 127.0.0.1. Press Ctrl+C to stop.")
+        try:
+            while True:
+                asyncio.run(asyncio.sleep(1))
+        except KeyboardInterrupt:
+            runtime.supervisor.stop()
+    return 0
+
+
+def _cmd_stop(args: argparse.Namespace) -> int:
+    settings = load_settings(install_root=args.install_root)
+    print(json.dumps({"message": "No persistent daemon registered; stop any active ai-audiostudio-mcp process or Vite terminal cleanly.", "url": settings.audio_studio_url}, indent=2))
+    return 0
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    settings = load_settings(install_root=args.install_root, audio_studio_path=args.audio_studio_path)
+    integrity = verify_upstream_integrity(settings.audio_studio_path, settings.upstream_manifest_path)
+    managed_upstream = settings.install_root / "upstream" / "everything"
+    is_managed = bool(
+        settings.audio_studio_path
+        and managed_upstream.is_dir()
+        and str(settings.audio_studio_path.resolve()).startswith(str(managed_upstream.resolve()))
+    )
+    print(
+        json.dumps(
+            {
+                "version": __version__,
+                "managed_upstream_clone": is_managed,
+                "upstream_commit": integrity.repo_head_sha,
+                "pinned_commit": integrity.expected_commit_sha,
+                "commit_matches_pin": integrity.commit_matches,
+                "next_steps": [
+                    "External Audio Studio checkouts are NEVER mutated automatically.",
+                    "After pulling upstream changes yourself, run: ai-audiostudio check-drift",
+                ],
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def _cmd_uninstall(args: argparse.Namespace) -> int:
+    """Remove local runtime caches/venv while strictly preserving user audio, projects, exports, backups, and external Audio Studio."""
+    settings = load_settings(install_root=args.install_root)
+    preserved = ["projects/", "exports/", "backups/", "external <AUDIO_STUDIO_PATH>"]
+    removable = [settings.browser_profile_dir, settings.temp_dir, settings.logs_dir]
+    if args.remove_venv:
+        removable.append(settings.install_root / ".venv")
+
+    removed: list[str] = []
+    if args.yes:
+        for target in removable:
+            if target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+                removed.append(target.name)
+    print(
+        json.dumps(
+            {
+                "dry_run": not args.yes,
+                "removed": removed,
+                "preserved_untouched": preserved,
+                "note": "Pass --yes to remove browser-profile/temp/logs (and --remove-venv to remove .venv). User audio, projects, exports, backups, and external Audio Studio are NEVER deleted.",
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="ai-audiostudio", description="Manage HeyPuter Audio Studio Multi-Agent MCP.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_disc = sub.add_parser("discover", help="Inspect platform, prerequisites, and local Audio Studio checkout")
+    p_disc.add_argument("--install-root", default=None)
+    p_disc.add_argument("--audio-studio-path", default=None)
+    p_disc.add_argument("--platform", choices=["auto", "windows", "macos", "linux"], default="auto")
+    p_disc.add_argument("--sparse-checkout", action="store_true")
+    p_disc.set_defaults(func=_cmd_discover)
+
+    for cmd_name in ("install", "init"):
+        p_inst = sub.add_parser(cmd_name, help="Configure local <INSTALL_ROOT>, <AUDIO_STUDIO_PATH>, and runtime dirs")
+        p_inst.add_argument("--install-root", default=None)
+        p_inst.add_argument("--audio-studio-path", default=None)
+        p_inst.add_argument("--platform", choices=["auto", "windows", "macos", "linux"], default="auto")
+        p_inst.add_argument("--sparse-checkout", action="store_true")
+        p_inst.add_argument("--headless", action="store_true")
+        p_inst.add_argument("--non-interactive", action="store_true")
+        p_inst.set_defaults(func=_cmd_install)
+
+    p_cfg = sub.add_parser("configure-client", help="Generate OS-aware MCP configuration for supported clients")
+    p_cfg.add_argument("client", choices=["claude_desktop", "cursor", "vscode", "python_agent", "generic_mcp", "chatgpt_remote"])
+    p_cfg.add_argument("--install-root", default=None)
+    p_cfg.add_argument("--audio-studio-path", default=None)
+    p_cfg.add_argument("--platform", choices=["auto", "windows", "macos", "linux"], default="auto")
+    p_cfg.add_argument("--write", action="store_true")
+    p_cfg.add_argument("--output", default=None)
+    p_cfg.set_defaults(func=_cmd_configure_client)
+
+    p_diag = sub.add_parser("diagnose", help="Run platform, upstream-integrity, server, and optional browser diagnostics")
+    p_diag.add_argument("--install-root", default=None)
+    p_diag.add_argument("--audio-studio-path", default=None)
+    p_diag.add_argument("--launch-browser", action="store_true")
+    p_diag.add_argument("--headless", action="store_true")
+    p_diag.add_argument("--stop-server", action="store_true")
+    p_diag.set_defaults(func=_cmd_diagnose)
+
+    p_drift = sub.add_parser("check-drift", help="Verify live Audio Studio UI selectors and APIs match pinned commit")
+    p_drift.add_argument("--install-root", default=None)
+    p_drift.add_argument("--audio-studio-path", default=None)
+    p_drift.add_argument("--headless", action="store_true")
+    p_drift.set_defaults(func=_cmd_check_drift)
+
+    p_start = sub.add_parser("start", help="Start unmodified local Audio Studio Vite server on 127.0.0.1")
+    p_start.add_argument("--install-root", default=None)
+    p_start.add_argument("--audio-studio-path", default=None)
+    p_start.add_argument("--headless", action="store_true")
+    p_start.add_argument("--keep-alive", action="store_true")
+    p_start.set_defaults(func=_cmd_start)
+
+    p_stop = sub.add_parser("stop", help="Stop managed local Audio Studio services")
+    p_stop.add_argument("--install-root", default=None)
+    p_stop.set_defaults(func=_cmd_stop)
+
+    p_upd = sub.add_parser("update", help="Check upstream commit alignment and guided update workflow")
+    p_upd.add_argument("--install-root", default=None)
+    p_upd.add_argument("--audio-studio-path", default=None)
+    p_upd.set_defaults(func=_cmd_update)
+
+    p_un = sub.add_parser("uninstall", help="Clean browser-profile/temp/logs while preserving all user audio and projects")
+    p_un.add_argument("--install-root", default=None)
+    p_un.add_argument("--remove-venv", action="store_true")
+    p_un.add_argument("--yes", action="store_true")
+    p_un.set_defaults(func=_cmd_uninstall)
+
+    parsed = parser.parse_args(argv)
+    return int(parsed.func(parsed))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

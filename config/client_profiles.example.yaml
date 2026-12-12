@@ -1,0 +1,65 @@
+# Named least-privilege client profiles for Audio Studio Multi-Agent MCP.
+# Client identity is bound by launcher/transport auth layer, never trusted from tool arguments.
+
+profiles:
+  claude_desktop:
+    transport: stdio
+    allowed_scopes:
+      - read
+      - edit_copy
+      - write_project
+      - export
+      - browser_ui_automation
+    allow_destructive: false
+    require_confirmation_for_destructive: true
+    rate_limit_rpm: 120
+
+  cursor_vscode:
+    transport: stdio
+    allowed_scopes:
+      - read
+      - edit_copy
+      - write_project
+      - export
+      - browser_ui_automation
+      - external_processing
+    allow_destructive: false
+    require_confirmation_for_destructive: true
+    rate_limit_rpm: 180
+
+  python_agent:
+    transport: stdio
+    allowed_scopes:
+      - read
+      - edit_copy
+      - write_project
+      - export
+      - browser_ui_automation
+      - external_processing
+    allow_destructive: false
+    require_confirmation_for_destructive: true
+    rate_limit_rpm: 240
+
+  generic_mcp:
+    transport: stdio
+    allowed_scopes:
+      - read
+      - edit_copy
+      - export
+      - browser_ui_automation
+    allow_destructive: false
+    require_confirmation_for_destructive: true
+    rate_limit_rpm: 120
+
+  chatgpt_remote:
+    transport: streamable_http
+    allowed_scopes:
+      - read
+      - edit_copy
+      - export
+      - browser_ui_automation
+    allow_destructive: false
+    require_confirmation_for_destructive: true
+    require_confirmation_for_mutating_writes: true
+    max_payload_bytes: 262144
+    rate_limit_rpm: 60

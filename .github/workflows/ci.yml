@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-and-tests:
+    name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install project and dev dependencies
+        run: uv sync --extra dev --python ${{ matrix.python-version }}
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests scripts
+
+      - name: Type-check with mypy
+        run: uv run mypy src/ai_audiostudio
+
+      - name: Run unit, contract, and multi-agent integration tests
+        run: uv run pytest tests/unit tests/contract tests/integration -v
+
+      - name: Verify CLI entry points
+        run: |
+          uv run ai-audiostudio --version
+          uv run ai-audiostudio configure-client claude_desktop --platform linux
+          uv run ai-audiostudio configure-client vscode --platform windows
+          uv run ai-audiostudio configure-client chatgpt_remote --platform macos

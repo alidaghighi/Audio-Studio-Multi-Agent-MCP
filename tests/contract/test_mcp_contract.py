@@ -1,0 +1,132 @@
+"""Phase 3 MCP contract tests: tool schemas, capability consistency, resources, prompts, HTTP auth, and egress guard."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+from ai_audiostudio.audiostudio.command_broker import StudioRuntime
+from ai_audiostudio.bridge.browser_manager import is_allowed_local_url
+from ai_audiostudio.cli import generate_client_config
+from ai_audiostudio.mcp.server import build_mcp_server, build_secured_http_app
+from ai_audiostudio.settings import AppSettings
+
+
+@pytest.mark.contract
+async def test_mcp_tool_registry_matches_capability_matrix_and_exposes_no_arbitrary_exec(tmp_path: Path) -> None:
+    settings = AppSettings(install_root=tmp_path / "Contract Space")
+    runtime = StudioRuntime(settings, stderr_only_logs=True)
+    try:
+        mcp = build_mcp_server(runtime, client_profile="claude_desktop")
+        tools = await mcp.list_tools()
+        tool_names = {t.name for t in tools}
+
+        # Every operation in config/audio_studio_capabilities.json must be registered as an MCP tool!
+        cap_names = {op["tool"] for op in runtime.capabilities.all_operations()}
+        missing = cap_names - tool_names
+        assert missing == set(), f"Capability tools missing from MCP server: {sorted(missing)}"
+
+        # Permanently prohibited arbitrary JS/shell tools must NEVER be registered
+        for forbidden in ("execute_arbitrary_js", "eval_in_page", "run_shell", "run_powershell", "run_script_raw"):
+            assert forbidden not in tool_names
+
+        # Verify resources and prompts are registered
+        resources = await mcp.list_resources()
+        res_uris = {str(r.uri) for r in resources}
+        assert "audiostudio://capabilities" in res_uris
+        assert "audiostudio://status" in res_uris
+        assert "audiostudio://audit-log" in res_uris
+
+        prompts = await mcp.list_prompts()
+        prompt_names = {p.name for p in prompts}
+        assert {"podcast_cleanup_workflow", "dialogue_edit_workflow", "multitrack_mixdown_workflow"}.issubset(
+            prompt_names
+        )
+    finally:
+        await runtime.shutdown()
+
+
+@pytest.mark.contract
+async def test_unsupported_operation_returns_clean_error_envelope(tmp_path: Path) -> None:
+    settings = AppSettings(install_root=tmp_path / "Contract Space")
+    runtime = StudioRuntime(settings, stderr_only_logs=True)
+    try:
+        mcp = build_mcp_server(runtime, client_profile="claude_desktop")
+        result = await mcp.call_tool("waveform_split", {})
+        # FastMCP returns list of content blocks or tuple depending on version; extract text
+        raw_text = str(result)
+        assert "UNSUPPORTED_OPERATION" in raw_text
+    finally:
+        await runtime.shutdown()
+
+
+@pytest.mark.contract
+def test_streamable_http_security_middleware_blocks_bad_host_origin_and_missing_auth(tmp_path: Path) -> None:
+    settings = AppSettings(install_root=tmp_path / "HTTP Space", http_enabled=True, http_port=8765)
+    runtime = StudioRuntime(settings, stderr_only_logs=True)
+    try:
+        app = build_secured_http_app(runtime, client_profile="chatgpt_remote")
+        client = TestClient(app)
+
+        # Bad Host header (DNS rebinding attempt) -> 403
+        r_bad_host = client.get("/health", headers={"host": "evil.attacker.com:8765"})
+        assert r_bad_host.status_code == 403
+
+        # Bad Origin header -> 403
+        r_bad_origin = client.get(
+            "/health", headers={"host": "127.0.0.1:8765", "origin": "https://evil.attacker.com"}
+        )
+        assert r_bad_origin.status_code == 403
+
+        # Valid loopback health check -> 200
+        r_health = client.get("/health", headers={"host": "127.0.0.1:8765"})
+        assert r_health.status_code == 200
+
+        # Missing Bearer token on /mcp -> 401
+        r_unauth = client.post("/mcp", headers={"host": "127.0.0.1:8765"}, json={})
+        assert r_unauth.status_code == 401
+
+        # Wrong Bearer token -> 401
+        r_wrong = client.post(
+            "/mcp",
+            headers={"host": "127.0.0.1:8765", "authorization": "Bearer wrong-token"},
+            json={},
+        )
+        assert r_wrong.status_code == 401
+    finally:
+        runtime.db.close()
+
+
+@pytest.mark.contract
+def test_local_only_egress_guard_blocks_external_urls() -> None:
+    assert is_allowed_local_url("http://127.0.0.1:5621/") is True
+    assert is_allowed_local_url("http://localhost:5621/src/main.js") is True
+    assert is_allowed_local_url("http://audio-studio.puter.localhost:5621/") is True
+    assert is_allowed_local_url("ws://127.0.0.1:5621/") is True
+    assert is_allowed_local_url("blob:http://127.0.0.1:5621/abc") is True
+    assert is_allowed_local_url("data:audio/wav;base64,AAAA") is True
+
+    # Must block external cloud/analytics URLs
+    assert is_allowed_local_url("https://js.puter.com/v2/") is False
+    assert is_allowed_local_url("https://plausible.io/js/pa.js") is False
+    assert is_allowed_local_url("https://api.puter.com/v2/") is False
+    assert is_allowed_local_url("http://192.168.1.50:5621/") is False
+
+
+@pytest.mark.contract
+def test_client_config_generator_handles_spaces_and_all_targets(tmp_path: Path) -> None:
+    root = tmp_path / "Audio Studio Multi Agent MCP"
+    as_path = tmp_path / "Puter Checkout" / "src" / "audio-studio"
+    for target in ("claude_desktop", "cursor", "vscode", "python_agent", "generic_mcp", "chatgpt_remote"):
+        cfg = generate_client_config(target, install_root=root, audio_studio_path=as_path, os_name="windows")
+        assert isinstance(cfg, dict)
+        if target == "vscode":
+            assert "servers" in cfg
+            assert str(root) in cfg["servers"]["audio-studio"]["args"]
+        elif target == "chatgpt_remote":
+            assert cfg["transport"] == "streamable_http"
+        else:
+            assert "mcpServers" in cfg
+            assert str(root) in cfg["mcpServers"]["audio-studio"]["args"]

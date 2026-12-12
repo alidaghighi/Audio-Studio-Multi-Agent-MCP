@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-audiostudio-mcp"
+version = "0.1.0"
+description = "Cross-platform, local-first, multi-agent MCP server for unmodified HeyPuter Audio Studio with live headed Chromium editing and independent audio QA."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+keywords = ["mcp", "audio", "audio-studio", "puter", "playwright", "multi-agent", "daw"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Sound/Audio :: Editors",
+]
+dependencies = [
+  "mcp>=1.26.0,<2.0.0",
+  "playwright>=1.50.0,<2.0.0",
+  "pydantic>=2.10.0,<3.0.0",
+  "pyyaml>=6.0.2,<7.0.0",
+  "keyring>=25.6.0,<26.0.0",
+  "starlette>=0.45.0,<1.0.0",
+  "uvicorn>=0.34.0,<1.0.0",
+  "numpy>=2.2.0,<3.0.0",
+  "soundfile>=0.13.1,<1.0.0",
+  "httpx>=0.28.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0,<9.0.0",
+  "pytest-asyncio>=0.25.0,<1.0.0",
+  "ruff>=0.9.0,<1.0.0",
+  "mypy>=1.14.0,<2.0.0",
+  "types-PyYAML>=6.0.12.20241230",
+]
+
+[project.scripts]
+ai-audiostudio = "ai_audiostudio.cli:main"
+ai-audiostudio-mcp = "ai_audiostudio.main:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ai_audiostudio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+  "unit: fast offline unit tests",
+  "contract: MCP schema, security, and capability contract tests",
+  "integration: multi-agent coordinator and file/QA integration tests",
+  "drift: live Audio Studio selector and API drift detection tests",
+  "e2e: live Audio Studio end-to-end browser tests",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501", "B008", "SIM105", "SIM108"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_ignores = true
+ignore_missing_imports = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+mypy_path = "src"
+packages = ["ai_audiostudio"]

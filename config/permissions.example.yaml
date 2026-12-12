@@ -1,0 +1,41 @@
+# Default permission scope definitions for Audio Studio Multi-Agent MCP.
+# Copy or override via local gitignored config/settings.yaml if needed.
+
+scopes:
+  read:
+    description: "Inspect app/session/file metadata, capability matrix, and run non-destructive QA analysis."
+    default_allowed: true
+  edit_copy:
+    description: "Open and edit working copies inside Audio Studio (source files protected)."
+    default_allowed: true
+  write_project:
+    description: "Save Audio Studio multitrack projects inside configured workspaces (requires automatic backup/checkpoint)."
+    default_allowed: true
+    require_backup: true
+  export:
+    description: "Render/export audio files into non-existing paths under configured export roots."
+    default_allowed: true
+  browser_ui_automation:
+    description: "Execute allowlisted semantic UI/file-bridge actions inside Audio Studio."
+    default_allowed: true
+  external_processing:
+    description: "Explicitly opt-in FFmpeg/Python audio processing (strictly separate from Audio Studio)."
+    default_allowed: false
+  destructive:
+    description: "Overwrite existing files, delete source media/projects, or reset browser profile state."
+    default_allowed: false
+    require_user_confirmation: true
+
+prohibited_forever:
+  - execute_arbitrary_js
+  - eval_in_page
+  - arbitrary_shell_exec
+  - arbitrary_powershell_exec
+  - upstream_source_modification
+
+confirmation_required_actions:
+  - overwrite_existing_file
+  - delete_media_or_project
+  - reset_browser_profile
+  - enable_remote_mcp
+  - high_impact_batch

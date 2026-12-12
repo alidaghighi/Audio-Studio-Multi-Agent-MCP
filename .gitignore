@@ -1,0 +1,50 @@
+# Local machine configuration & secrets (NEVER commit)
+config/settings.yaml
+.env
+.env.local
+.env.*.local
+reports/audio_studio_environment.json
+
+# Local-only runtime workspaces & state
+upstream/
+projects/
+backups/
+exports/
+browser-profile/
+logs/
+temp/
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node & browser artifacts
+node_modules/
+playwright-report/
+test-results/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.swp
+*.swo
