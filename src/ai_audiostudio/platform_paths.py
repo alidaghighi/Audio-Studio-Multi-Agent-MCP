@@ -77,6 +77,22 @@ def package_repo_root() -> Path:
     return default_install_root()
 
 
+def bundled_data_dir() -> Path:
+    """Return directory containing static capability/manifest/profile data (wheel data or repo config)."""
+    wheel_data = Path(__file__).resolve().parent / "data"
+    if (wheel_data / "audio_studio_capabilities.json").is_file():
+        return wheel_data
+    return package_repo_root() / "config"
+
+
+def antigravity_plugin_source_dir() -> Path:
+    """Return directory containing the bundled Antigravity plugin template files."""
+    wheel_plugin = Path(__file__).resolve().parent / "data" / "antigravity-plugin"
+    if (wheel_plugin / "plugin.json").is_file():
+        return wheel_plugin
+    return package_repo_root() / "integrations" / "antigravity-plugin"
+
+
 def venv_bin_dir(install_root: Path, os_name: PlatformName | None = None) -> Path:
     target_os = os_name or detect_host_platform().os_name
     return install_root / ".venv" / ("Scripts" if target_os == "windows" else "bin")
@@ -184,6 +200,9 @@ def client_config_path(client: str, os_name: PlatformName | None = None, install
 
     if client == "vscode":
         return root / ".vscode" / "mcp.json"
+
+    if client == "antigravity":
+        return Path.home() / ".gemini" / "config" / "plugins" / "ai-audiostudio" / "mcp_config.json"
 
     if client in ("python_agent", "generic_mcp", "chatgpt_remote"):
         return root / "config" / f"{client}_client.json"

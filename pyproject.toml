@@ -41,12 +41,36 @@ dev = [
   "types-PyYAML>=6.0.12.20241230",
 ]
 
+[project.urls]
+Homepage = "https://github.com/HeyPuter/everything"
+Documentation = "https://modelcontextprotocol.io/specification"
+Issues = "https://github.com/HeyPuter/everything/issues"
+
 [project.scripts]
 ai-audiostudio = "ai_audiostudio.cli:main"
 ai-audiostudio-mcp = "ai_audiostudio.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ai_audiostudio"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config/audio_studio_capabilities.json" = "ai_audiostudio/data/audio_studio_capabilities.json"
+"config/upstream_manifest.json" = "ai_audiostudio/data/upstream_manifest.json"
+"config/client_profiles.example.yaml" = "ai_audiostudio/data/client_profiles.example.yaml"
+"config/permissions.example.yaml" = "ai_audiostudio/data/permissions.example.yaml"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/config/audio_studio_capabilities.json",
+  "/config/upstream_manifest.json",
+  "/config/client_profiles.example.yaml",
+  "/config/permissions.example.yaml",
+  "/config/settings.example.yaml",
+  "/README.md",
+  "/LICENSE",
+  "/pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

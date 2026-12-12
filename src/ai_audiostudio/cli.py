@@ -23,6 +23,7 @@ from ai_audiostudio.audiostudio.drift_detector import check_upstream_drift
 from ai_audiostudio.audiostudio.integrity import verify_upstream_integrity
 from ai_audiostudio.platform_paths import (
     PlatformName,
+    antigravity_plugin_source_dir,
     client_config_path,
     default_install_root,
     detect_host_platform,
@@ -39,6 +40,7 @@ def generate_client_config(
     audio_studio_path: Path | None,
     os_name: PlatformName | None = None,
     http_port: int = 8765,
+    use_uvx: bool = False,
 ) -> dict[str, Any]:
     """Generate OS-aware, paths-with-spaces-safe MCP client configuration snippet."""
     target_os = os_name or detect_host_platform().os_name
@@ -48,6 +50,7 @@ def generate_client_config(
         "claude_desktop": "claude_desktop",
         "cursor": "cursor_vscode",
         "vscode": "cursor_vscode",
+        "antigravity": "python_agent",
         "python_agent": "python_agent",
         "generic_mcp": "generic_mcp",
         "chatgpt_remote": "chatgpt_remote",
@@ -68,38 +71,52 @@ def generate_client_config(
             ],
         }
 
-    env_block: dict[str, str] = {"AI_AUDIOSTUDIO_HOME": str(install_root)}
+    env_block: dict[str, str] = {}
+    if not use_uvx:
+        env_block["AI_AUDIOSTUDIO_HOME"] = str(install_root)
     if audio_studio_path:
         env_block["AUDIO_STUDIO_PATH"] = str(audio_studio_path)
 
-    args = [
-        "--transport",
-        "stdio",
-        "--profile",
-        profile,
-        "--install-root",
-        str(install_root),
-    ]
+    if use_uvx:
+        command = "uvx"
+        args = [
+            "ai-audiostudio-mcp",
+            "--transport",
+            "stdio",
+            "--profile",
+            profile,
+        ]
+    else:
+        command = str(mcp_exe)
+        args = [
+            "--transport",
+            "stdio",
+            "--profile",
+            profile,
+            "--install-root",
+            str(install_root),
+        ]
+
+    server_entry: dict[str, Any] = {
+        "command": command,
+        "args": args,
+    }
+    if env_block:
+        server_entry["env"] = env_block
 
     if client == "vscode":
         return {
             "servers": {
                 "audio-studio": {
                     "type": "stdio",
-                    "command": str(mcp_exe),
-                    "args": args,
-                    "env": env_block,
+                    **server_entry,
                 }
             }
         }
 
     return {
         "mcpServers": {
-            "audio-studio": {
-                "command": str(mcp_exe),
-                "args": args,
-                "env": env_block,
-            }
+            "audio-studio": server_entry,
         }
     }
 
@@ -162,6 +179,10 @@ def _cmd_install(args: argparse.Namespace) -> int:
         if proc.returncode != 0:
             subprocess.run([str(npm_bin), "install", "--no-save"], cwd=str(as_path), check=True)
 
+    if getattr(args, "install_chromium", False):
+        print("Installing Playwright Chromium runtime...")
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], stdin=subprocess.DEVNULL, check=True)
+
     settings = AppSettings(
         platform=detected.os_name,
         install_root=install_root,
@@ -209,10 +230,22 @@ def _cmd_configure_client(args: argparse.Namespace) -> int:
         audio_studio_path=settings.audio_studio_path,
         os_name=target_os,
         http_port=settings.http_port,
+        use_uvx=args.uvx,
     )
     if args.write:
         out_path = Path(args.output) if args.output else client_config_path(args.client, os_name=target_os, install_root=settings.install_root)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        if args.client == "antigravity":
+            template_dir = antigravity_plugin_source_dir()
+            if template_dir.is_dir():
+                for item in template_dir.iterdir():
+                    if item.name == "mcp_config.json":
+                        continue
+                    dest = out_path.parent / item.name
+                    if item.is_dir():
+                        shutil.copytree(item, dest, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(item, dest)
         existing: dict[str, Any] = {}
         if out_path.is_file():
             try:
@@ -367,21 +400,26 @@ def main(argv: list[str] | None = None) -> int:
     p_disc.add_argument("--sparse-checkout", action="store_true")
     p_disc.set_defaults(func=_cmd_discover)
 
-    for cmd_name in ("install", "init"):
+    for cmd_name in ("install", "init", "setup"):
         p_inst = sub.add_parser(cmd_name, help="Configure local <INSTALL_ROOT>, <AUDIO_STUDIO_PATH>, and runtime dirs")
         p_inst.add_argument("--install-root", default=None)
         p_inst.add_argument("--audio-studio-path", default=None)
         p_inst.add_argument("--platform", choices=["auto", "windows", "macos", "linux"], default="auto")
         p_inst.add_argument("--sparse-checkout", action="store_true")
+        p_inst.add_argument("--install-chromium", action="store_true", help="Install Playwright Chromium binary")
         p_inst.add_argument("--headless", action="store_true")
         p_inst.add_argument("--non-interactive", action="store_true")
         p_inst.set_defaults(func=_cmd_install)
 
     p_cfg = sub.add_parser("configure-client", help="Generate OS-aware MCP configuration for supported clients")
-    p_cfg.add_argument("client", choices=["claude_desktop", "cursor", "vscode", "python_agent", "generic_mcp", "chatgpt_remote"])
+    p_cfg.add_argument(
+        "client",
+        choices=["claude_desktop", "cursor", "vscode", "antigravity", "python_agent", "generic_mcp", "chatgpt_remote"],
+    )
     p_cfg.add_argument("--install-root", default=None)
     p_cfg.add_argument("--audio-studio-path", default=None)
     p_cfg.add_argument("--platform", choices=["auto", "windows", "macos", "linux"], default="auto")
+    p_cfg.add_argument("--uvx", action="store_true", help="Emit portable uvx launch config (PyPI install, no git clone required)")
     p_cfg.add_argument("--write", action="store_true")
     p_cfg.add_argument("--output", default=None)
     p_cfg.set_defaults(func=_cmd_configure_client)

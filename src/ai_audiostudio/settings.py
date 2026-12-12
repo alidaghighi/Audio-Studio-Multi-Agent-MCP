@@ -9,7 +9,12 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field, field_validator
 
-from ai_audiostudio.platform_paths import default_install_root, detect_host_platform, package_repo_root
+from ai_audiostudio.platform_paths import (
+    bundled_data_dir,
+    default_install_root,
+    detect_host_platform,
+    package_repo_root,
+)
 
 
 class AppSettings(BaseModel):
@@ -93,6 +98,9 @@ class AppSettings(BaseModel):
         candidate = self.install_root / "config"
         if (candidate / "audio_studio_capabilities.json").is_file():
             return candidate
+        bundled = bundled_data_dir()
+        if (bundled / "audio_studio_capabilities.json").is_file():
+            return bundled
         return package_repo_root() / "config"
 
     @property
