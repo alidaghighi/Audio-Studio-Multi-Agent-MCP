@@ -6,7 +6,7 @@
 
 **Let AI agents edit, mix, restore, master, and QA-validate audio live inside an unmodified local [HeyPuter Audio Studio](https://github.com/HeyPuter/everything/tree/main/src/audio-studio) over the Model Context Protocol.**
 
-[![PyPI version](https://img.shields.io/pypi/v/ai-audiostudio-mcp?color=2563EB&label=PyPI)](https://pypi.org/project/ai-audiostudio-mcp/)
+
 [![Python 3.12+](https://img.shields.io/pypi/pyversions/ai-audiostudio-mcp?color=0EA5E9)](https://pypi.org/project/ai-audiostudio-mcp/)
 [![CI](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
