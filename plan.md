@@ -3,29 +3,30 @@
 **Document type:** Build specification for an autonomous coding agent  
 **Target OS / Platform:** User-configured at setup time (cross-platform design supporting Windows 11, macOS, and Linux; auto-detected and confirmed with the user before installation)  
 **Target application:** **Audio Studio** from [HeyPuter/everything](https://github.com/HeyPuter/everything/tree/main/src/audio-studio) (`src/audio-studio`, MIT-licensed browser-based audio editor built with vanilla JavaScript, Vite, Web Audio API, and WebAssembly)  
-**Deployment scope:** **Local-only** (unmodified local checkout served on `127.0.0.1`, or attaching to an already-running local Audio Studio server on `127.0.0.1`; hosted/cloud Puter URLs are explicitly out of scope for this release)  
+**Deployment scope:** **Local-only** (points to an existing unmodified local checkout of `src/audio-studio` at a user-configured `<AUDIO_STUDIO_PATH>`, or optionally sparse-clones it during setup, served on `127.0.0.1`; hosted/cloud Puter URLs are explicitly out of scope for this release)  
 **Default browser mode:** **Headed Chromium by default** so the user can watch AI agents edit live in real time (headless mode is opt-in only, e.g., for CI or explicit `--headless` runs)  
 **Source-code constraint:** **Zero modifications to Audio Studio's source code.** Every file inside `HeyPuter/everything` (and specifically `src/audio-studio`) must remain completely untouched.  
+**Distribution goal:** **Public GitHub-ready open-source MCP repository** that anyone can clone or install (`uv` / `pip` / `uvx`), configure cleanly for their own OS and paths, and connect to their MCP clients — with zero machine-specific paths, secrets, or local runtime state committed to Git.  
 **Primary interface:** MCP (Model Context Protocol)  
 **Requested clients:** Claude Desktop, ChatGPT, Cursor / VS Code, custom Python agents, and other MCP-compatible clients  
-**Installation root:** User-specified `<INSTALL_ROOT>` (prompted during setup or passed via `--install-root` / `AI_AUDIOSTUDIO_HOME`; never hardcoded to a single machine path)  
-**Delivery expectation:** Build the complete integration from scratch as an external companion system. Do not begin implementation until the discovery and compatibility gates below are completed.
+**Installation & Audio Studio paths:** User-specified `<INSTALL_ROOT>` (MCP repo/workspace root) and `<AUDIO_STUDIO_PATH>` (path to local `src/audio-studio`, which may live anywhere on disk outside the MCP repo); both prompted during setup or passed via CLI flags / env vars (`AI_AUDIOSTUDIO_HOME`, `AUDIO_STUDIO_PATH`) and never hardcoded in tracked files.  
+**Delivery expectation:** Build the complete integration from scratch as a clean, publishable open-source GitHub repository. Do not begin implementation until the discovery and compatibility gates below are completed.
 
 ---
 
 ## 0. Instructions to the coding agent
 
-You are the senior engineer responsible for designing, implementing, testing, packaging, and documenting a cross-platform, local-first integration that allows multiple AI agents to control **HeyPuter Audio Studio** through a secure, shared MCP service — **without modifying a single file of Audio Studio's source code**, and **running in a visible (headed) browser by default so the user can watch agents edit live**.
+You are the senior engineer responsible for designing, implementing, testing, packaging, and documenting a cross-platform, local-first, **GitHub-publishable** MCP server repository that allows multiple AI agents to control **HeyPuter Audio Studio** through a secure, shared MCP service — **without modifying a single file of Audio Studio's source code**, and **running in a visible (headed) browser by default so the user can watch agents edit live**.
 
-Build a working product, not a conceptual demo. Deliver source code, tests, upstream-integrity and UI-drift checks, cross-platform installation and uninstall scripts, dynamic client configuration templates, operational documentation, and a verified compatibility report.
+Build a working, installable open-source product, not a conceptual demo. Deliver clean source code, `pyproject.toml` packaging with console entry points, tests, upstream-integrity and UI-drift checks, cross-platform installation and uninstall scripts, dynamic client configuration generators, `LICENSE`, `CONTRIBUTING.md`, operational documentation, and a verified compatibility report.
 
 ### Non-negotiable rules
 
-1. **Ask/confirm install path and platform before installing.** Never hardcode a drive letter, OS, or user home directory. Require or prompt for `<INSTALL_ROOT>` and confirm the detected OS/architecture (Windows, macOS, Linux; x64/arm64) before creating directories, virtual environments, or client config templates. Persist resolved paths in `<INSTALL_ROOT>/config/settings.yaml`.
-2. **Never modify Audio Studio's source code.** Do not edit, patch, fork-modify, or drop files into `HeyPuter/everything` or `src/audio-studio`. Treat the upstream application directory as strictly read-only (only running its own documented dependency install / dev / preview commands). Enforce this rule automatically in tests and diagnostics via `git status --porcelain` and file-hash verification.
+1. **GitHub-publishable & portable by design — zero hardcoded paths or local state in Git.** Never hardcode drive letters, user home directories, OS assumptions, or local repo locations in tracked source files, tests, or committed configs. Support spaces in paths everywhere (e.g., `E:\Audio\Audio Studio Multi-Agent MCP`). Keep all local machine configuration (`config/settings.yaml`, `.env`), runtime directories (`projects/`, `backups/`, `exports/`, `browser-profile/`, `logs/`, `temp/`), and optional local checkouts (`upstream/`) strictly `.gitignore`d. Prompt for or accept `<INSTALL_ROOT>` and `<AUDIO_STUDIO_PATH>` and confirm the detected OS/architecture (Windows, macOS, Linux; x64/arm64) at setup time.
+2. **Never modify Audio Studio's source code.** Do not edit, patch, fork-modify, or drop files into `HeyPuter/everything` or `<AUDIO_STUDIO_PATH>`. Treat the upstream application directory as strictly read-only (only running its own documented dependency install / dev / preview commands if dependencies are not already installed). Enforce this rule automatically in tests and diagnostics via `git status --porcelain` and file-hash verification against the repo containing `<AUDIO_STUDIO_PATH>`.
 3. **Local-only target for this release.** Run unmodified Audio Studio locally on `127.0.0.1` (or attach to an already-running local `127.0.0.1` instance). Do not target hosted remote Puter URLs, and block unintended outbound network traffic from the managed browser context by default.
 4. **Live visible editing (headed Chromium) by default.** Launch Chromium in **headed** mode by default so the user can watch every agent action in real time. Support human-in-the-loop pause/approval cleanly if the user needs to inspect or adjust something in the live window, and never fight the user if unexpected manual UI interaction or a modal dialog is detected. Reserve headless mode strictly for explicit opt-in (`--headless` or headless CI tests).
-5. **Do not assume APIs, globals, DOM selectors, or features exist.** First clone/reference the upstream repository, record its exact Git commit SHA, read `src/audio-studio` (read-only), and inspect the live running application in Chromium. Confirm every operation against the actual commit before exposing it as an MCP tool.
+5. **Do not assume APIs, globals, DOM selectors, or features exist.** First inspect the user's configured `<AUDIO_STUDIO_PATH>` (or sparse checkout), record its exact Git commit SHA, read `src/audio-studio` (read-only), and inspect the live running application in Chromium. Confirm every operation against the actual commit before exposing it as an MCP tool.
 6. **Follow a strict non-invasive integration hierarchy:**
    - **Route 1 — App-native public/scripting surface (preferred when verified):** Any documented or verified public runtime API, built-in JS scripting/batch runner, event interface, or `postMessage` command interface exposed by unmodified Audio Studio.
    - **Route 2 — Non-invasive browser automation (Playwright / CDP):** Semantic DOM and ARIA selectors, menu commands, keyboard shortcuts, Playwright file-chooser upload injection, download capture, and verified state read-back against the unmodified web app running in Chromium.
@@ -50,7 +51,8 @@ Build a working product, not a conceptual demo. Deliver source code, tests, upst
 
 "Complete integration" means:
 
-- Setup interactively prompts for (or accepts via flags) the user's `<INSTALL_ROOT>` and detects/confirms the target OS/platform, with all paths resolved dynamically.
+- The repository is clean, GitHub-publishable (MIT `LICENSE`, `README.md`, `CONTRIBUTING.md`, strict `.gitignore`, installable Python package with CLI entry points, zero hardcoded machine paths or committed secrets/runtime data).
+- Setup interactively prompts for (or accepts via flags) `<INSTALL_ROOT>`, `<AUDIO_STUDIO_PATH>` (reusing an existing local `src/audio-studio` anywhere on disk OR optionally sparse-cloning `HeyPuter/everything`), and confirms the target OS/platform, handling paths with spaces cleanly.
 - Unmodified Audio Studio runs locally on `127.0.0.1` with **zero source changes** verified automatically.
 - A non-invasive Playwright/CDP browser bridge opens Audio Studio in **headed Chromium by default** so the user can watch agents edit live, while bridging local audio/project files in and out cleanly (with opt-in headless mode supported for automated CI/tests).
 - A single shared MCP server exposes documented, typed, permission-controlled tools over `stdio` (local clients) and an optional secured Streamable HTTP gateway (ChatGPT / remote clients).
@@ -70,20 +72,20 @@ Complete this entire phase before committing to adapter designs or implementing 
 Create a cross-platform discovery CLI (`ai-audiostudio discover`, invoked via thin OS wrappers in `scripts/windows/` and `scripts/unix/`) that:
 
 1. Detects host OS (Windows 11, macOS, Linux), OS version, CPU architecture, and display availability (required for headed live-viewing mode).
-2. Prompts the user for (or reads from `--install-root` / `AI_AUDIOSTUDIO_HOME`):
-   - `<INSTALL_ROOT>` (target directory for the MCP project, workspace, backups, exports, logs, and browser profile).
-   - Optional path to an existing local clone of `HeyPuter/everything` (if omitted, performs a clean read-only sparse checkout of `src/audio-studio` into `<INSTALL_ROOT>/upstream/everything`).
+2. Prompts the user for (or reads from `--install-root` / `AI_AUDIOSTUDIO_HOME` and `--audio-studio-path` / `AUDIO_STUDIO_PATH`):
+   - `<INSTALL_ROOT>` (directory for workspace data, local config, backups, exports, logs, and browser profile; defaults to the current repository root when running from a clone).
+   - `<AUDIO_STUDIO_PATH>` (path to an existing local `HeyPuter/everything/src/audio-studio` directory anywhere on disk — e.g., a sibling folder — OR offers to perform a clean read-only sparse checkout of `src/audio-studio` into `<INSTALL_ROOT>/upstream/everything`).
 3. Verifies Node.js version (`>= 22.12`, as required by `HeyPuter/everything`), `npm`, Python 3.12+, Git, Playwright/Chromium availability, and optional FFmpeg/ffprobe.
 4. Records:
-   - Detected platform, architecture, and resolved `<INSTALL_ROOT>`.
-   - Exact upstream repository URL, branch, and full Git commit SHA.
+   - Detected platform, architecture, and redacted/portable metadata (storing machine-specific paths only in local gitignored environment reports/settings, never in committed repo files).
+   - Exact upstream repository URL, branch, and full Git commit SHA (resolved via `git -C <AUDIO_STUDIO_PATH>`).
    - `src/audio-studio/package.json` metadata (Vite version, Vitest version, runtime libraries, WASM packages, scripts).
    - Vite configuration (`vite.config.*`), default dev/preview port, and required response headers (e.g., `Cross-Origin-Opener-Policy`, `Cross-Origin-Embedder-Policy`).
    - Third-party dependency licenses alongside the MIT license.
-5. Confirms `git status --porcelain` in the upstream repository is clean and computes a baseline SHA-256 manifest of all tracked source files under `src/audio-studio`.
+5. Confirms `git status --porcelain` in the upstream repository containing `<AUDIO_STUDIO_PATH>` is clean and computes a baseline SHA-256 manifest of all tracked source files under `src/audio-studio`.
 6. Verifies that unmodified Audio Studio starts locally on `127.0.0.1` and serves cleanly without runtime errors.
 
-Output `<INSTALL_ROOT>/reports/audio_studio_environment.json` and a human-readable `<INSTALL_ROOT>/reports/COMPATIBILITY_REPORT.md`.
+Output local `<INSTALL_ROOT>/reports/audio_studio_environment.json` (gitignored if containing machine paths) and a sanitized, repo-safe `<INSTALL_ROOT>/reports/COMPATIBILITY_REPORT.md`.
 
 ### 1.2 Audit Audio Studio's actual surface (read-only source + live DOM inspection)
 
@@ -607,33 +609,35 @@ Minimum QA report coverage:
 
 ---
 
-## 9. Suggested repository structure
+## 9. Suggested GitHub repository structure
 
-Keep all integration code under the user-chosen `<INSTALL_ROOT>`, completely decoupled from the unmodified upstream `HeyPuter/everything` tree:
+Design the repository so anyone can clone it from GitHub (or install it as a Python package via `uv` / `pip`) without pulling any local machine paths, secrets, or runtime state. Keep unmodified Audio Studio external via `<AUDIO_STUDIO_PATH>` (or inside the gitignored `upstream/` folder if a user chooses auto-checkout):
 
 ```text
-<INSTALL_ROOT>/
-├── README.md
-├── PLAN.md
-├── pyproject.toml
+<REPO_ROOT>/                        # Public GitHub repository root (also default <INSTALL_ROOT>)
+├── README.md                       # Quick start, badges/overview, install via uv/pip, client setup links
+├── LICENSE                         # MIT license (compatible with HeyPuter/everything)
+├── CONTRIBUTING.md                 # Contribution & upstream drift-update guide
+├── PLAN.md                         # This specification (optional/archival)
+├── pyproject.toml                  # Standard PEP 621 package with `ai-audiostudio` and `ai-audiostudio-mcp` scripts
 ├── uv.lock
-├── .gitignore
+├── .gitignore                      # Ignores local settings, .env, upstream/, projects/, backups/, exports/, browser-profile/, logs/, temp/, *.db
 ├── .env.example
-├── upstream/
-│   └── everything/                 # Read-only sparse checkout of HeyPuter/everything (src/audio-studio)
-│                                   # NEVER edited; git status must always be clean
+├── .github/
+│   └── workflows/
+│       └── ci.yml                  # Runs ruff, mypy, unit & contract tests on Windows, macOS, and Linux
 ├── config/
-│   ├── settings.example.yaml       # Stores user-chosen install_root, platform, browser_mode=headed, local ports
-│   ├── audio_studio_capabilities.json
-│   ├── upstream_manifest.json      # Pinned commit SHA + source file SHA-256 manifest
+│   ├── settings.example.yaml       # Template for install_root, audio_studio_path, platform, browser_mode=headed, local ports
+│   ├── audio_studio_capabilities.json  # Tracked: audited capability matrix pinned to upstream commit SHA
+│   ├── upstream_manifest.json      # Tracked: pinned commit SHA + relative-path SHA-256 manifest of src/audio-studio
 │   ├── permissions.example.yaml
 │   └── client_profiles.example.yaml
 ├── src/
 │   └── ai_audiostudio/
 │       ├── __init__.py
 │       ├── main.py
-│       ├── cli.py                  # Cross-platform CLI: discover, install, start, stop, diagnose, check-drift, update, uninstall, configure-client
-│       ├── platform_paths.py       # OS detection, user-configured install root, platform-specific client config paths
+│       ├── cli.py                  # Cross-platform CLI: init, discover, install, start, stop, diagnose, check-drift, update, uninstall, configure-client
+│       ├── platform_paths.py       # OS detection, <INSTALL_ROOT>, <AUDIO_STUDIO_PATH>, platform-specific client config paths
 │       ├── settings.py
 │       ├── logging_config.py
 │       ├── mcp/
@@ -648,14 +652,14 @@ Keep all integration code under the user-chosen `<INSTALL_ROOT>`, completely dec
 │       │   └── workflow.py
 │       ├── bridge/
 │       │   ├── protocol.py
-│       │   ├── process_supervisor.py   # Starts/monitors unmodified local Vite/preview server on 127.0.0.1
+│       │   ├── process_supervisor.py   # Starts/monitors unmodified local Vite/preview server at <AUDIO_STUDIO_PATH> on 127.0.0.1
 │       │   ├── browser_manager.py      # Playwright / CDP lifecycle (headed default), isolated profile, local-only egress guard
 │       │   ├── file_bridge.py          # Upload chooser & download capture bridge
 │       │   ├── state_observer.py       # Optional read-only console/DOM/API telemetry
 │       │   └── health.py
 │       ├── audiostudio/
 │       │   ├── discovery.py
-│       │   ├── integrity.py            # Verifies zero modifications to upstream src/audio-studio
+│       │   ├── integrity.py            # Verifies zero modifications to upstream <AUDIO_STUDIO_PATH>
 │       │   ├── capabilities.py
 │       │   ├── drift_detector.py       # Verifies selectors/APIs still match pinned contract
 │       │   ├── command_broker.py
@@ -722,42 +726,49 @@ Keep all integration code under the user-chosen `<INSTALL_ROOT>`, completely dec
 │   └── operations/
 │       ├── backup-and-restore.md
 │       └── update-and-uninstall.md
-├── reports/
-├── projects/
-├── backups/
-├── exports/
-├── browser-profile/
-├── logs/
-└── temp/
+├── reports/                        # Sanitized COMPATIBILITY_REPORT.md & TEST_REPORT.md (no personal absolute paths)
+│
+│   # --- Local-only runtime directories (strictly .gitignore'd; created at runtime under <INSTALL_ROOT>) ---
+├── config/settings.yaml            # (gitignored) Local user settings including audio_studio_path
+├── upstream/                       # (gitignored, optional) Used only if user opts to sparse-clone HeyPuter/everything
+├── projects/                       # (gitignored)
+├── backups/                        # (gitignored)
+├── exports/                        # (gitignored)
+├── browser-profile/                # (gitignored)
+├── logs/                           # (gitignored)
+└── temp/                           # (gitignored)
 ```
 
 The coding agent may refine internal module names if beneficial, but must preserve:
-1. Strict separation between unmodified `upstream/` and integration code.
-2. Zero hardcoded OS or machine install paths (everything driven by `<INSTALL_ROOT>` and `platform_paths.py`).
-3. Clear module boundaries across MCP, coordination, browser bridge, Audio Studio operations, audio QA, and security.
+1. Strict separation between unmodified external/upstream Audio Studio and integration code.
+2. Zero hardcoded OS, drive letter, or machine-specific paths in any Git-tracked file (everything driven by `<INSTALL_ROOT>`, `<AUDIO_STUDIO_PATH>`, and `platform_paths.py`).
+3. Clean GitHub distribution readiness (`pyproject.toml` console scripts, strict `.gitignore`, `LICENSE`, CI workflow).
+4. Clear module boundaries across MCP, coordination, browser bridge, Audio Studio operations, audio QA, and security.
 
 ---
 
-## 10. Installation, supervision, and upstream drift management
+## 10. Installation, GitHub distribution, and upstream drift management
 
-Implement core lifecycle commands in the cross-platform Python CLI (`ai-audiostudio`) and expose thin, idempotent platform entry scripts in both `scripts/windows/*.ps1` (PowerShell) and `scripts/unix/*.sh` (POSIX/Bash for macOS and Linux). All scripts must quote paths safely (supporting spaces in user-chosen paths), check exit codes, and never delete user audio, projects, exports, or backups during uninstall.
+Package the project as a standard installable Python package (`pyproject.toml` with console entry points `ai-audiostudio` and `ai-audiostudio-mcp`) so any GitHub user can install via:
+- `git clone <repo-url>` + `uv sync` (or `pip install -e .`), followed by `ai-audiostudio install` (or `scripts/windows/install.ps1` / `scripts/unix/install.sh`).
 
-- **`discover`** (`discover.ps1` / `discover.sh`): Detects OS/architecture, prompts for or accepts `--install-root <path>` and `--platform <auto|windows|macos|linux>`, checks Node.js (>= 22.12), Python 3.12+, Playwright/Chromium, FFmpeg, and `HeyPuter/everything/src/audio-studio`; generates `reports/audio_studio_environment.json` and `reports/COMPATIBILITY_REPORT.md`.
-- **`install`** (`install.ps1` / `install.sh`):
-  1. Prompts the user to enter/confirm `<INSTALL_ROOT>` and confirms the target platform (also supports non-interactive flags `--install-root` and `--platform`).
+Expose thin, idempotent platform wrapper scripts in `scripts/windows/*.ps1` (PowerShell) and `scripts/unix/*.sh` (POSIX/Bash for macOS and Linux). All scripts and subprocess calls must quote paths properly so directories containing spaces work flawlessly on Windows, macOS, and Linux, check exit codes, and never delete user audio, projects, exports, or backups during uninstall.
+
+- **`discover`** (`discover.ps1` / `discover.sh`): Detects OS/architecture, prompts for or accepts `--install-root <path>`, `--audio-studio-path <path>`, and `--platform <auto|windows|macos|linux>`, checks Node.js (>= 22.12), Python 3.12+, Playwright/Chromium, FFmpeg, and the local Audio Studio checkout; generates local `reports/audio_studio_environment.json` and sanitized `reports/COMPATIBILITY_REPORT.md`.
+- **`install` / `init`** (`install.ps1` / `install.sh`):
+  1. Prompts the user to enter/confirm `<INSTALL_ROOT>` (defaults to repo root or user data dir), `<AUDIO_STUDIO_PATH>` (existing local `src/audio-studio` path OR opt-in sparse checkout of `HeyPuter/everything` into `<INSTALL_ROOT>/upstream/everything`), and target platform (all also supported via non-interactive CLI flags).
   2. Verifies prerequisites (Node.js >= 22.12, Python 3.12+, Git).
-  3. Performs a sparse checkout of `HeyPuter/everything` (`src/audio-studio`) into `<INSTALL_ROOT>/upstream/everything` (or links an existing user-specified read-only local clone) and pins the verified commit SHA.
-  4. Runs `npm install` inside `upstream/everything/src/audio-studio` without modifying any tracked source files, then verifies `git status --porcelain` is clean and writes `config/upstream_manifest.json`.
-  5. Creates a project-local Python environment (`uv sync`) and installs Playwright's Chromium binary.
-  6. Generates local auth secrets (stored in OS keyring or owner-only config) and writes `config/settings.yaml` with `browser_mode: headed` and `local_only: true`.
-  7. Creates workspace folders (`projects`, `backups`, `exports`, `browser-profile`, `logs`, `temp`).
-  8. Runs diagnostics + upstream-integrity check and prints exact OS-specific MCP client setup instructions.
-- **`start` / `stop`**: Cleanly start/stop the local `127.0.0.1` Audio Studio server, headed Chromium session (default; optional `--headless` flag), and optional remote HTTP gateway.
+  3. Validates `<AUDIO_STUDIO_PATH>` contains `package.json` for Audio Studio; installs `npm` dependencies only if `node_modules` is missing, without modifying any tracked source files, then verifies `git status --porcelain` is clean and compares against `config/upstream_manifest.json`.
+  4. Creates a project-local Python environment (`uv sync`) and installs Playwright's Chromium binary.
+  5. Generates local auth secrets (stored in OS keyring or owner-only config) and writes gitignored `config/settings.yaml` with `audio_studio_path`, `browser_mode: headed`, and `local_only: true`.
+  6. Creates local gitignored workspace folders (`projects`, `backups`, `exports`, `browser-profile`, `logs`, `temp`).
+  7. Runs diagnostics + upstream-integrity check and prints exact OS-specific MCP client setup instructions.
+- **`start` / `stop`**: Cleanly start/stop the local `127.0.0.1` Audio Studio server from `<AUDIO_STUDIO_PATH>`, headed Chromium session (default; optional `--headless` flag), and optional remote HTTP gateway.
 - **`diagnose`**: Runs platform, path, upstream-integrity, headed browser-launch, Web Audio, and MCP health checks.
-- **`check-drift`**: Runs the automated drift suite against the currently checked-out Audio Studio commit to verify all mapped public APIs, menus, shortcuts, and ARIA/DOM selectors still match before updating the pinned commit SHA.
-- **`update`**: Safely updates integration dependencies and provides a guided, test-gated flow for bumping the upstream `HeyPuter/everything` commit SHA (rolling back the upstream checkout SHA automatically if drift checks fail).
-- **`uninstall`**: Stops managed processes, removes virtual environments/browser cache/client config entries (with confirmation), and preserves all user audio, projects, exports, and backups.
-- **`configure-client`**: Generates ready-to-use, OS- and `<INSTALL_ROOT>`-accurate configuration snippets for Claude Desktop, Cursor, VS Code, Python agents, and (when opted in) ChatGPT remote MCP.
+- **`check-drift`**: Runs the automated drift suite against `<AUDIO_STUDIO_PATH>` to verify all mapped public APIs, menus, shortcuts, and ARIA/DOM selectors still match before updating the pinned commit SHA.
+- **`update`**: Safely updates integration dependencies and provides a guided, test-gated flow for verifying/bumping the pinned upstream `HeyPuter/everything` commit SHA (only touching `upstream/` if managed by this tool; never mutating an externally owned user checkout without explicit user action).
+- **`uninstall`**: Stops managed processes, removes virtual environments/browser cache/client config entries (with confirmation), and preserves all user audio, projects, exports, backups, and any external Audio Studio checkout.
+- **`configure-client`**: Generates ready-to-use, OS- and path-accurate configuration snippets (properly escaping/quoting paths with spaces) for Claude Desktop, Cursor, VS Code, Python agents, and (when opted in) ChatGPT remote MCP.
 
 ---
 
@@ -810,11 +821,12 @@ Use a disposable workspace and synthetically generated WAV fixtures (e.g., sine 
 
 The project is **not complete** until every box below is verified:
 
-- [ ] Installer prompts for (or accepts via flags) `<INSTALL_ROOT>` and detects/confirms host OS/platform; zero hardcoded machine paths exist in code or generated configs.
-- [ ] `HeyPuter/everything/src/audio-studio` has **zero source modifications** (verified automatically by git status + file hash manifest).
+- [ ] Repository is **GitHub-publishable**: includes `LICENSE` (MIT), `README.md`, `CONTRIBUTING.md`, `.github/workflows/ci.yml`, PEP 621 `pyproject.toml` console scripts (`ai-audiostudio`, `ai-audiostudio-mcp`), and a strict `.gitignore` — with **zero** personal paths, secrets, `.db` files, `browser-profile/`, `upstream/`, or local `config/settings.yaml` tracked by Git.
+- [ ] Installer prompts for (or accepts via flags) `<INSTALL_ROOT>`, `<AUDIO_STUDIO_PATH>` (supporting an external local checkout anywhere on disk OR optional sparse-checkout), and detects/confirms host OS/platform; paths with spaces work cleanly everywhere.
+- [ ] `HeyPuter/everything/src/audio-studio` at `<AUDIO_STUDIO_PATH>` has **zero source modifications** (verified automatically by git status + file hash manifest).
 - [ ] Audio Studio runs strictly locally on `127.0.0.1` with browser outbound network egress blocked by default.
 - [ ] Chromium runs **headed by default** so the user can watch agents edit live, with clean human-in-the-loop pause/resume and opt-in headless mode for automated tests.
-- [ ] `reports/COMPATIBILITY_REPORT.md` records host platform, `<INSTALL_ROOT>`, exact upstream Git commit SHA, Node/Vite/Chromium versions, and live verification results.
+- [ ] `reports/COMPATIBILITY_REPORT.md` (sanitized, no personal absolute paths) records host platform, exact upstream Git commit SHA, Node/Vite/Chromium versions, and live verification results.
 - [ ] `config/audio_studio_capabilities.json` and `docs/audio-studio-capability-matrix.md` reflect observed behavior of the audited commit.
 - [ ] MCP server starts reliably on the user's platform (`stdio` verified; optional Streamable HTTP verified when enabled).
 - [ ] At least one local MCP client connects and runs end-to-end tool calls visibly in Audio Studio.
@@ -825,19 +837,19 @@ The project is **not complete** until every box below is verified:
 - [ ] Unsupported operations return `UNSUPPORTED_OPERATION` cleanly with honest explanations.
 - [ ] At least one real waveform workflow (and multitrack workflow, if supported by the audited commit) passes end-to-end inside unmodified local Audio Studio and passes independent QA validation.
 - [ ] Drift-detection suite passes against the pinned commit.
-- [ ] Windows (`.ps1`) and Unix (`.sh`) scripts + Python CLI lifecycle commands work cleanly without deleting user files.
-- [ ] No secrets are committed to the repository.
+- [ ] Windows (`.ps1`) and Unix (`.sh`) scripts + Python CLI lifecycle commands work cleanly without deleting user files or external Audio Studio checkouts.
+- [ ] No secrets or machine-specific local paths are committed to Git.
 
 ---
 
 ## 12. Build phases and deliverables
 
 ### Phase 1 — Discovery, read-only audit & zero-modification proof
-Deliver: Cross-platform discovery CLI & scripts (prompting for `<INSTALL_ROOT>` and confirming platform), pinned local upstream checkout, `COMPATIBILITY_REPORT.md`, read-only code & live-DOM audit, `audio-studio-capability-matrix.md`, `audio_studio_capabilities.json`, `adr-001-integration-route.md`, and a passing zero-modification **headed** browser round-trip proof.  
-**Gate:** Do not proceed until unmodified local Audio Studio loads, edits visibly, and exports a test WAV cleanly with `git status` empty.
+Deliver: Cross-platform discovery CLI & scripts (prompting for `<INSTALL_ROOT>`, `<AUDIO_STUDIO_PATH>`, and confirming platform), pinned upstream commit inspection (reusing an existing local `src/audio-studio` checkout or optional sparse-checkout), sanitized `COMPATIBILITY_REPORT.md`, read-only code & live-DOM audit, `audio-studio-capability-matrix.md`, `audio_studio_capabilities.json`, `adr-001-integration-route.md`, and a passing zero-modification **headed** browser round-trip proof.  
+**Gate:** Do not proceed until unmodified local Audio Studio loads, edits visibly, and exports a test WAV cleanly with `git status` empty in the Audio Studio repo.
 
 ### Phase 2 — Secure foundation & local process supervision
-Deliver: Cross-platform Python `uv` project with pinned dependencies, `platform_paths.py`, settings & rotating JSON logging, SQLite job/audit store, OS keyring auth & permission engine, upstream integrity guard, local `127.0.0.1` Audio Studio process supervisor, and initial diagnostic commands.
+Deliver: Cross-platform Python `uv` project with pinned dependencies and PEP 621 console scripts, `platform_paths.py`, settings & rotating JSON logging, SQLite job/audit store, OS keyring auth & permission engine, upstream integrity guard, local `127.0.0.1` Audio Studio process supervisor, and initial diagnostic commands.
 
 ### Phase 3 — MCP gateway & client adapters
 Deliver: Shared MCP server (`stdio` + opt-in secured Streamable HTTP), tool/resource/prompt registry, client profiles (`claude_desktop`, `chatgpt_remote`, `cursor_vscode`, `python_agent`, `generic_mcp`), MCP contract tests, and OS-aware client config generator + setup guides.
@@ -854,8 +866,8 @@ Deliver: Independent FFmpeg/Python inspection and QA engine (loudness, peak/true
 ### Phase 7 — Multi-agent orchestration & workflow templates
 Deliver: Per-session exclusive write lock, job queue, cancellation, live human-approval checkpoints, structured handoff manifests, multi-agent concurrency tests, and editable workflow templates (e.g., podcast cleanup, dialogue edit, mastering + QA).
 
-### Phase 8 — Drift testing, packaging & handover
-Deliver: Drift test suite (`check-drift`), complete cross-platform CLI & Windows/Unix wrapper scripts (`install`, `start`, `stop`, `diagnose`, `update`, `uninstall`, `configure-client`), full documentation set, `reports/TEST_REPORT.md`, known limitations, and a verified end-to-end live demonstration.
+### Phase 8 — Drift testing, GitHub packaging & handover
+Deliver: Drift test suite (`check-drift`), complete cross-platform CLI & Windows/Unix wrapper scripts (`install`, `start`, `stop`, `diagnose`, `update`, `uninstall`, `configure-client`), `LICENSE`, `CONTRIBUTING.md`, `.github/workflows/ci.yml`, verified `.gitignore` audit (zero personal paths/secrets/runtime state tracked), full documentation set, sanitized `reports/TEST_REPORT.md`, known limitations, and a verified end-to-end live demonstration.
 
 ---
 
@@ -863,13 +875,15 @@ Deliver: Drift test suite (`check-drift`), complete cross-platform CLI & Windows
 
 The coding agent must write and verify:
 
-- `README.md` — quick start, zero-modification guarantee, cross-platform install overview
+- `README.md` — GitHub-ready quick start, installation (`git clone` / `uv` / `pip`), zero-modification guarantee, and cross-platform overview
+- `LICENSE` — MIT license
+- `CONTRIBUTING.md` — local dev setup, PR checklist, and upstream drift-update guide
 - `docs/architecture.md` — components, live headed browser bridge, and data flow
 - `docs/adr-001-integration-route.md` — verified route decisions and trade-offs
 - `docs/audio-studio-capability-matrix.md` — exact audited capabilities pinned to upstream commit SHA
 - `docs/upstream-integrity-and-drift.md` — how zero-modification is enforced and how to safely test/bump upstream commits
 - `docs/security.md` — threat model, browser isolation, local-only egress lock, CDP protection, permissions, and remote ChatGPT HTTPS MCP hardening
-- `docs/troubleshooting.md` — common OS, path, browser, display/headed, Web Audio, WASM, port, and recovery issues
+- `docs/troubleshooting.md` — common OS, path (including spaces), browser, display/headed, Web Audio, WASM, port, and recovery issues
 - `docs/workflows.md` — example live multi-agent workflows, human-in-the-loop checkpoints, and delivery profiles
 - `docs/client-setup/claude-desktop.md` (Windows, macOS, Linux paths)
 - `docs/client-setup/chatgpt.md`
@@ -878,8 +892,8 @@ The coding agent must write and verify:
 - `docs/client-setup/generic-mcp.md`
 - `docs/operations/backup-and-restore.md`
 - `docs/operations/update-and-uninstall.md`
-- `reports/COMPATIBILITY_REPORT.md`
-- `reports/TEST_REPORT.md`
+- `reports/COMPATIBILITY_REPORT.md` (sanitized for public GitHub)
+- `reports/TEST_REPORT.md` (sanitized for public GitHub)
 
 ---
 
@@ -900,15 +914,15 @@ Verify current versions and specifications at implementation time:
 
 ## 15. Final instruction to the coding agent
 
-Proceed autonomously through Phases 1–8 while strictly honoring the **zero-modification rule**, the **user-configured `<INSTALL_ROOT>` and platform**, the **local-only target**, the **headed-by-default live-viewing mode**, the **Phase 1 compatibility gate**, and all confirmation/security boundaries.
+Proceed autonomously through Phases 1–8 while strictly honoring the **zero-modification rule**, the **GitHub-publishable repository discipline (no hardcoded local paths, secrets, or runtime state in Git)**, the **user-configured `<INSTALL_ROOT>`, `<AUDIO_STUDIO_PATH>`, and platform**, the **local-only target**, the **headed-by-default live-viewing mode**, the **Phase 1 compatibility gate**, and all confirmation/security boundaries.
 
 At the end of each phase:
 1. Run the relevant automated tests (including the upstream-integrity check).
 2. Update the capability matrix, drift checks, and documentation.
-3. List all files created or changed inside `<INSTALL_ROOT>` (and confirm `0` files changed in `upstream/everything`).
+3. List all files created or changed inside `<REPO_ROOT>` (and confirm `0` files changed in the external `<AUDIO_STUDIO_PATH>` repository, and `0` personal paths or secrets staged for Git).
 4. Report verified behavior separately from assumptions or upstream gaps.
 5. Surface any blockers or decisions requiring user input.
 
 Do not stop at a scaffold or stubbed tools. Implement every verified capability that the audited commit of local Audio Studio genuinely supports without editing its source code, test them end-to-end against the real running app, and document any unsupported operations honestly.
 
-**The final handover must include a working installation at the user's chosen `<INSTALL_ROOT>`, zero-modification proof on `src/audio-studio`, OS-aware client setup instructions for all requested MCP clients, verified test and drift reports, known limitations, and a clear live-visible demonstration of AI agents opening, editing, exporting, and QA-validating audio through unmodified local HeyPuter Audio Studio.**
+**The final handover must include a clean, GitHub-publishable repository at `<REPO_ROOT>`, a working local installation wired to `<AUDIO_STUDIO_PATH>`, zero-modification proof on `src/audio-studio`, OS-aware client setup instructions for all requested MCP clients, verified sanitized test and drift reports, known limitations, and a clear live-visible demonstration of AI agents opening, editing, exporting, and QA-validating audio through unmodified local HeyPuter Audio Studio.**
