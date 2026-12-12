@@ -2,7 +2,7 @@
   "manifest_version": "0.2",
   "name": "ai-audiostudio-mcp",
   "display_name": "HeyPuter Audio Studio Multi-Agent MCP",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Control an unmodified local HeyPuter Audio Studio instance in live headed Chromium with multi-agent locking, source protection, and independent audio QA.",
   "long_description": "Connects Claude Desktop to an unmodified local HeyPuter Audio Studio server on 127.0.0.1. Launches headed Chromium by default so you can watch waveform editing, DSP effects, restoration, multitrack mixing, and WAV/FLAC/MP3 export live with instant human pause/resume and independent FFmpeg/Python QA.",
   "author": {
