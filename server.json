@@ -1,7 +1,11 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
-  "name": "io.github.heyputer-audiostudio/ai-audiostudio-mcp",
+  "name": "io.github.alidaghighi/ai-audiostudio-mcp",
   "description": "Cross-platform, local-first, multi-agent MCP server for unmodified HeyPuter Audio Studio with live headed Chromium editing and independent audio QA.",
+  "repository": {
+    "url": "https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP",
+    "source": "github"
+  },
   "status": "active",
   "version": "0.1.0",
   "packages": [

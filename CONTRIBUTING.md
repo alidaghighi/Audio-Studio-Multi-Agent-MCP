@@ -7,8 +7,8 @@ Thank you for contributing! This repository connects AI agents to an **unmodifie
 ## 1. Local Development Setup
 
 ```bash
-git clone <repo-url>
-cd "Audio Studio Multi-Agent MCP"
+git clone https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP.git
+cd Audio-Studio-Multi-Agent-MCP
 uv sync --extra dev --python 3.12
 uv run playwright install chromium
 uv run ai-audiostudio install --audio-studio-path "/path/to/everything/src/audio-studio"

@@ -42,9 +42,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/HeyPuter/everything"
-Documentation = "https://modelcontextprotocol.io/specification"
-Issues = "https://github.com/HeyPuter/everything/issues"
+Homepage = "https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP"
+Repository = "https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP"
+Documentation = "https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/tree/main/docs"
+Issues = "https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/issues"
 
 [project.scripts]
 ai-audiostudio = "ai_audiostudio.cli:main"
