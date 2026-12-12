@@ -1,157 +1,163 @@
-# HeyPuter Audio Studio Multi-Agent MCP
+<div align="center">
 
-A cross-platform (**Windows, macOS, Linux**), local-first, multi-agent [Model Context Protocol (MCP)](https://modelcontextprotocol.io/specification) server that lets AI agents—including **Claude Desktop, ChatGPT, Cursor, VS Code, custom Python agents, and any MCP client**—open, inspect, edit, mix, master, export, and QA-validate audio inside an **unmodified local installation of HeyPuter Audio Studio** (`src/audio-studio` from [`HeyPuter/everything`](https://github.com/HeyPuter/everything)).
+<img src="https://raw.githubusercontent.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/main/integrations/antigravity-plugin/assets/logo.svg" alt="Audio Studio Multi-Agent MCP" width="72" height="72" />
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Install in VS Code (GitHub Copilot)](https://img.shields.io/badge/VS%20Code%20%2F%20Copilot-Install%20MCP-007ACC?logo=visualstudiocode)](https://vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
-[![Install in VS Code Insiders](https://img.shields.io/badge/VS%20Code%20Insiders-Install%20MCP-24BFA5?logo=visualstudiocode)](https://insiders.vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
+# Audio Studio Multi-Agent MCP
+
+**Let AI agents edit, mix, restore, master, and QA-validate audio live inside an unmodified local [HeyPuter Audio Studio](https://github.com/HeyPuter/everything/tree/main/src/audio-studio) over the Model Context Protocol.**
+
+[![PyPI version](https://img.shields.io/pypi/v/ai-audiostudio-mcp?color=2563EB&label=PyPI)](https://pypi.org/project/ai-audiostudio-mcp/)
+[![Python 3.12+](https://img.shields.io/pypi/pyversions/ai-audiostudio-mcp?color=0EA5E9)](https://pypi.org/project/ai-audiostudio-mcp/)
+[![CI](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-6366F1.svg)](#prerequisites)
+
+<br />
+
+[![Install in VS Code (GitHub Copilot)](https://img.shields.io/badge/VS%20Code%20%2F%20Copilot-Install%20MCP-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
+[![Install in VS Code Insiders](https://img.shields.io/badge/VS%20Code%20Insiders-Install%20MCP-24BFA5?style=for-the-badge&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
+[![GitHub Releases](https://img.shields.io/badge/Releases-.mcpb%20%26%20Antigravity%20Plugin-1F2937?style=for-the-badge&logo=github&logoColor=white)](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/releases)
+
+</div>
 
 ---
 
-## Core Guarantees
+## Why This Exists
 
-1. **Zero Modifications to HeyPuter Audio Studio:** `src/audio-studio` is treated as strictly read-only. Every launch verifies `git status --porcelain` and a 703-file canonical SHA-256 manifest (`config/upstream_manifest.json`) before driving the app.
-2. **Local-Only by Default:** Audio Studio is served exclusively on `127.0.0.1` (`http://127.0.0.1:5621/`). Non-loopback browser requests (`js.puter.com`, analytics, external CDNs) are aborted at the Playwright route layer by default.
-3. **Live-Visible Editing (Headed Chromium by Default):** Chromium launches in a visible window (`browser_mode: headed`) so you can watch AI agents navigate menus, apply DSP effects, mix multitrack stems, and export in real time—with instant human-in-the-loop pause/resume (`audiostudio_pause_for_user` / `audiostudio_resume_after_user`). Opt-in `--headless` is available for CI/automated tests.
-4. **Honest Capability Boundaries:** The MCP server exposes **123 tools** covering 100% of the 98 empirically audited Audio Studio capabilities in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination tools. Confirmed upstream gaps (`waveform_split`, Ogg Vorbis, VBR MP3) cleanly return `UNSUPPORTED_OPERATION`—no fake placeholders and no silent FFmpeg substitution for Audio Studio edits.
-5. **Strict Security & Source File Protection:** No arbitrary JavaScript, shell, or OS command execution tools exist. Source recordings are copied to working copies with timestamped backups and SHA-256 integrity checks. Concurrent agents are serialized via a per-session exclusive write lock.
-6. **Clean License Separation:** This integration repository is licensed under **MIT** ([`LICENSE`](LICENSE)). HeyPuter Audio Studio itself is external software licensed under **AGPL-3.0-only**; this repo neither forks nor modifies it.
+AI assistants can reason about audio workflows, loudness targets, and multitrack arrangements—but normally cannot drive a real DAW safely or transparently.
 
----
+**Audio Studio Multi-Agent MCP** connects **GitHub Copilot (VS Code), Claude Desktop, Google Antigravity, Cursor, ChatGPT, and custom Python agents** to an **unmodified local HeyPuter Audio Studio** running strictly on `127.0.0.1` inside a **visible headed Chromium window**. You watch every menu action, DSP effect, multitrack mix, and export happen live—with instant pause/resume for manual tweaking, cryptographic source-file protection, and independent FFmpeg/Python QA validation.
 
-## Prerequisites
+### What You Can Ask Your AI Agent
 
-- **Node.js** `>= 22.12` and `npm` (to run unmodified local HeyPuter Audio Studio via Vite)
-- **Python** `>= 3.12` (recommended package manager: [`uv`](https://docs.astral.sh/uv/))
-- **Git**
-- **Playwright Chromium** (installed automatically during setup)
-- **FFmpeg / ffprobe** (recommended for independent EBU R128 loudness, true-peak, silence detection, and optional explicit external processing)
-- **Local HeyPuter Audio Studio checkout:** Either point to an existing local checkout of `HeyPuter/everything/src/audio-studio`, OR let the installer create an optional gitignored sparse checkout under `<INSTALL_ROOT>/upstream/everything`.
+> *"Inspect `interview.wav`, launch Audio Studio in headed mode, apply noise reduction and de-essing, normalize to `-16 LUFS`, export a mastered WAV, and give me an independent EBU R128 loudness and clipping report."*
+
+> *"Create a podcast multitrack session, place `host.wav` on Track 1 and `intro_music.wav` on Track 2 at `-12 dB`, render the mixdown, and verify the exported file decodes cleanly."*
+
+> *"Pause agent control after noise reduction so I can audition and tweak the fade manually in the Audio Studio window, then resume and export."*
 
 ---
 
 ## Quick Start
 
-### Fastest Path — Install via `uvx` (No Git Clone Needed)
+### Prerequisites
 
-Once published to PyPI, anyone with `uv` + Node.js `>= 22.12` can bootstrap and connect in two commands:
+- **Node.js `>= 22.12`** & `npm` — runs unmodified local HeyPuter Audio Studio
+- **[`uv`](https://docs.astral.sh/uv/)** (recommended) or **Python `>= 3.12`** — runs `ai-audiostudio-mcp` via `uvx`
+- **Git** — optional sparse checkout of `HeyPuter/everything` (`src/audio-studio` + `dev`)
+- **FFmpeg / ffprobe** — independent EBU R128 loudness, true-peak, and silence QA
+
+### 1. One-Time Local Setup
+
+Bootstrap unmodified local HeyPuter Audio Studio and Playwright's Chromium runtime with a single command:
 
 ```bash
-# 1. One-time local bootstrap (sparse-clones unmodified Audio Studio + installs Playwright Chromium)
 uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium
-
-# 2. Wire into your AI client (pick one or more)
-uvx --from ai-audiostudio-mcp ai-audiostudio configure-client vscode --uvx --write         # GitHub Copilot / VS Code
-uvx --from ai-audiostudio-mcp ai-audiostudio configure-client claude_desktop --uvx --write # Claude Desktop
-uvx --from ai-audiostudio-mcp ai-audiostudio configure-client antigravity --uvx --write    # Google Antigravity plugin
 ```
 
-Or download ready-made client bundles from **GitHub Releases**:
-- **Claude Desktop:** double-click `ai-audiostudio-mcp-<version>.mcpb`
-- **Google Antigravity:** extract `ai-audiostudio-mcp-<version>-antigravity-plugin.zip` into `~/.gemini/config/plugins/`
-- **VS Code / GitHub Copilot:** click the **Install in VS Code** badge above
+*(Already have `HeyPuter/everything` cloned locally? Pass `--audio-studio-path "/path/to/everything/src/audio-studio"` instead of `--sparse-checkout`.)*
 
-### Alternative — Clone and Install From Source
+### 2. Connect Your AI Client
+
+| Client | Fastest Setup | Guide |
+| :--- | :--- | :--- |
+| **GitHub Copilot (VS Code)** | Click the **Install in VS Code** badge above, or run:<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client vscode --uvx --write` | [VS Code & Cursor](docs/client-setup/cursor-vscode.md) |
+| **Claude Desktop** | Download & double-click `ai-audiostudio-mcp-*.mcpb` from [Releases](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/releases), or run:<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client claude_desktop --uvx --write` | [Claude Desktop](docs/client-setup/claude-desktop.md) |
+| **Google Antigravity** | Install the bundled plugin (MCP server + agent skill):<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client antigravity --uvx --write` | [Antigravity Plugin](docs/client-setup/antigravity.md) |
+| **Cursor** | `uvx --from ai-audiostudio-mcp ai-audiostudio configure-client cursor --uvx --write` | [VS Code & Cursor](docs/client-setup/cursor-vscode.md) |
+| **ChatGPT (Remote MCP)** | Opt-in local Streamable HTTP (`127.0.0.1:8765`) + Bearer auth + TLS tunnel | [ChatGPT Setup](docs/client-setup/chatgpt.md) |
+| **Python / Generic MCP** | Official `mcp` Python SDK over `stdio` (`uvx ai-audiostudio-mcp`) | [Python Agents](docs/client-setup/python-agents.md) · [Generic MCP](docs/client-setup/generic-mcp.md) |
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A["AI Clients\nCopilot · Claude · Antigravity\nCursor · Python Agents"] -->|MCP stdio / opt-in HTTP| B["ai-audiostudio-mcp\n123 Tools · Locks · Audit"]
+    B -->|Playwright Bridge\nHeaded Default · Egress Blocked| C["Unmodified Audio Studio\nhttp://127.0.0.1:5621"]
+    B -->|Independent Verification| D["FFmpeg / Python QA\nEBU R128 · Peak · Phase · SHA-256"]
+    B -->|Working Copies & Checkpoints| E["Protected Workspace\nprojects/ · backups/ · exports/"]
+```
+
+---
+
+## Capabilities at a Glance
+
+The MCP server exposes **123 typed, allowlisted tools** (covering **100% of the 98 empirically audited Audio Studio capabilities** in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination), **6 `audiostudio://` resources**, and **3 guided workflow prompts**:
+
+| Category | Highlights |
+| :--- | :--- |
+| **Session & Live Viewing** | Launch/attach headed Chromium (default) or opt-in headless, live action pacing, human pause/resume, upstream integrity & live UI drift verification |
+| **Files & Projects** | Source-protected working copies, timestamped backups, SHA-256 verification, Audio Studio project create/open/save |
+| **Waveform Editing** | Gain/amplify, normalize, fade in/out, trim, cut/copy/paste, insert silence, reverse, invert, selection & undo/redo |
+| **Multitrack Mixing** | Podcast/music/empty sessions, add/remove tracks, clip placement & editing, track volume/pan/mute/solo, mixdown rendering |
+| **DSP Effects & Restoration** | Parametric EQ, compressor, limiter, reverb, delay, pitch/time, noise reduction, de-esser, high/low-pass filters, effects rack |
+| **Transport & Markers** | Play/pause/stop/seek, loop control, cue markers & regions |
+| **Export & Independent QA** | Native WAV, FLAC, and CBR MP3 exports verified independently via `ffprobe`, EBU R128 (`LUFS` / `LRA` / true peak), clipping, silence, and mono/phase checks |
+| **Multi-Agent Orchestration** | Exclusive per-session write lock with heartbeat & stale-lock recovery, parallel read-only QA, structured handoff manifests, workflow templates |
+
+> **Honest Capability Boundaries:** Confirmed gaps in the pinned Audio Studio commit (`waveform_split`, Ogg Vorbis, and VBR MP3 native export) return `UNSUPPORTED_OPERATION` cleanly—never fake stubs and never silent FFmpeg substitution. Explicit external FFmpeg processing is available only when requested via `external_audio_process`.
+
+---
+
+## Security & Integrity Guarantees
+
+| Guarantee | Enforcement Mechanism |
+| :--- | :--- |
+| **Zero Modifications to Audio Studio** | Every launch checks `git status --porcelain` and verifies **703 canonical Git HEAD SHA-256 blobs** in [`config/upstream_manifest.json`](config/upstream_manifest.json). |
+| **Local-Only & Egress Locked** | Audio Studio binds strictly to `127.0.0.1:5621`. All non-loopback browser requests (`js.puter.com`, analytics, external hosts) are aborted at the Playwright route layer. |
+| **No Arbitrary Execution** | Zero arbitrary JS (`eval`), shell, PowerShell, or OS command tools are exposed. All inputs are Pydantic-validated and path-traversal checked. |
+| **Source File Protection** | Originals are copied to managed working copies with automatic backups and SHA-256 provenance tracking. Destructive actions require explicit confirmation. |
+| **Isolated Browser Profile** | Uses a dedicated profile under `<INSTALL_ROOT>/browser-profile/`, completely separate from your personal browser cookies or sessions. |
+| **Multi-Agent Safety** | SQLite-backed exclusive write lock prevents concurrent agents from colliding in the live UI while allowing parallel read-only QA. |
+
+---
+
+<details>
+<summary><strong>Install From Source (Windows, macOS, Linux)</strong></summary>
+
+```bash
+git clone https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP.git
+cd Audio-Studio-Multi-Agent-MCP
+```
 
 **Windows (PowerShell):**
 ```powershell
-git clone <repo-url> "Audio Studio Multi-Agent MCP"
-cd "Audio Studio Multi-Agent MCP"
 .\scripts\windows\install.ps1
 ```
 
-**macOS / Linux (Bash/Zsh):**
+**macOS / Linux:**
 ```bash
-git clone <repo-url> "Audio Studio Multi-Agent MCP"
-cd "Audio Studio Multi-Agent MCP"
 chmod +x scripts/unix/*.sh
 ./scripts/unix/install.sh
 ```
 
-Or install manually with `uv` or `pip`:
+Or manually with `uv`:
 ```bash
 uv sync --python 3.12
 uv run playwright install chromium
 uv run ai-audiostudio install
 ```
 
-During `install`, the CLI detects your OS/architecture and prompts for:
-- `<INSTALL_ROOT>` (defaults to the repository root)
-- `<AUDIO_STUDIO_PATH>` (path to your existing local `HeyPuter/everything/src/audio-studio`, or press Enter to perform an optional sparse checkout of `src/audio-studio` and `dev`)
+</details>
 
-Non-interactive example:
-```bash
-ai-audiostudio install --non-interactive --audio-studio-path "/path/to/everything/src/audio-studio"
-```
+<details>
+<summary><strong>CLI Reference & Platform Wrapper Scripts</strong></summary>
 
-All paths—including directories containing spaces—are quoted safely across Windows, macOS, and Linux. Local configuration is written to gitignored `config/settings.yaml`.
+Two console scripts are installed with the package:
 
-### 2. Run Diagnostics & Drift Verification
-
-```bash
-# Check environment, upstream integrity, and local server readiness
-ai-audiostudio diagnose
-
-# Launch headed Chromium and verify live UI selectors & commands match pinned upstream commit
-ai-audiostudio check-drift
-```
-
-### 3. Connect Your AI / MCP Client
-
-Generate an OS- and path-accurate configuration snippet automatically:
-
-```bash
-ai-audiostudio configure-client claude_desktop
-ai-audiostudio configure-client cursor
-ai-audiostudio configure-client vscode
-ai-audiostudio configure-client python_agent
-ai-audiostudio configure-client generic_mcp
-ai-audiostudio configure-client chatgpt_remote
-```
-
-Add `--write` to merge the snippet into your client's standard config file (or `--output <path>` to write to a specific path).
-
-Detailed per-client guides:
-- [GitHub Copilot (VS Code) & Cursor](docs/client-setup/cursor-vscode.md)
-- [Claude Desktop (Windows, macOS, Linux + `.mcpb`)](docs/client-setup/claude-desktop.md)
-- [Google Antigravity (Plugin Bundle)](docs/client-setup/antigravity.md)
-- [ChatGPT (Streamable HTTP + TLS Tunnel)](docs/client-setup/chatgpt.md)
-- [Custom Python Agents](docs/client-setup/python-agents.md)
-- [Generic MCP Clients](docs/client-setup/generic-mcp.md)
-
----
-
-## CLI & MCP Entry Points
-
-Installed via PEP 621 `pyproject.toml`:
-
-| Entry Point | Purpose |
+| Command | Description |
 | :--- | :--- |
-| `ai-audiostudio` | Management CLI (`discover`, `install`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall`) |
-| `ai-audiostudio-mcp` | MCP server (`--transport stdio` default; optional `--transport streamable-http --enable-http` bound strictly to `127.0.0.1` with Bearer auth + `Origin`/`Host` validation) |
+| `ai-audiostudio` | Management CLI: `setup` / `install`, `discover`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall` |
+| `ai-audiostudio-mcp` | MCP server (`--transport stdio` default; optional `--transport streamable-http --enable-http` bound to `127.0.0.1` with Bearer auth + `Host`/`Origin` validation) |
 
-Thin platform wrapper scripts are available in `scripts/windows/*.ps1` and `scripts/unix/*.sh`.
+Thin cross-platform wrappers are also provided in `scripts/windows/*.ps1` and `scripts/unix/*.sh`.
 
----
+</details>
 
-## Architecture & Documentation
-
-- [Architecture & Live Browser Bridge](docs/architecture.md)
-- [ADR-001: Integration Route Decision](docs/adr-001-integration-route.md)
-- [Audited Capability Matrix (98 Operations)](docs/audio-studio-capability-matrix.md)
-- [Upstream Integrity & Drift Management](docs/upstream-integrity-and-drift.md)
-- [Security Model & Remote Hardening](docs/security.md)
-- [Multi-Agent Workflows & Human-in-the-Loop](docs/workflows.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Backup & Restore](docs/operations/backup-and-restore.md)
-- [Update & Uninstall](docs/operations/update-and-uninstall.md)
-- [Compatibility Report](reports/COMPATIBILITY_REPORT.md)
-- [Test Report](reports/TEST_REPORT.md)
-- [Contributing Guide](CONTRIBUTING.md)
-
----
-
-## Development & Testing
+<details>
+<summary><strong>Development, Quality Gates & Testing</strong></summary>
 
 ```bash
 uv sync --extra dev --python 3.12
@@ -159,9 +165,34 @@ uv run ruff check src tests scripts
 uv run mypy src/ai_audiostudio
 uv run pytest tests/unit tests/contract tests/integration -v
 
-# Live headed E2E & drift tests (requires configured <AUDIO_STUDIO_PATH> & Chromium)
+# Live headed Chromium E2E & drift tests (requires configured local Audio Studio)
 uv run pytest tests/drift tests/e2e_audiostudio -v
 
 # Opt-in headless E2E for CI environments without a desktop display
 AUDIO_STUDIO_TEST_HEADLESS=1 uv run pytest tests/drift tests/e2e_audiostudio -v
 ```
+
+</details>
+
+---
+
+## Documentation
+
+| Topic | Document |
+| :--- | :--- |
+| **Architecture & Live Bridge** | [docs/architecture.md](docs/architecture.md) · [ADR-001 Integration Route](docs/adr-001-integration-route.md) |
+| **Audited Capability Matrix** | [docs/audio-studio-capability-matrix.md](docs/audio-studio-capability-matrix.md) · [`audio_studio_capabilities.json`](config/audio_studio_capabilities.json) |
+| **Upstream Integrity & Drift** | [docs/upstream-integrity-and-drift.md](docs/upstream-integrity-and-drift.md) |
+| **Security & Remote Hardening** | [docs/security.md](docs/security.md) |
+| **Workflows & Troubleshooting** | [docs/workflows.md](docs/workflows.md) · [docs/troubleshooting.md](docs/troubleshooting.md) |
+| **Operations** | [Backup & Restore](docs/operations/backup-and-restore.md) · [Update & Uninstall](docs/operations/update-and-uninstall.md) |
+| **Verification Reports** | [Compatibility Report](reports/COMPATIBILITY_REPORT.md) · [Test Report](reports/TEST_REPORT.md) |
+| **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
+
+---
+
+## License
+
+This repository is licensed under the **[MIT License](LICENSE)**.
+
+HeyPuter Audio Studio (`HeyPuter/everything/src/audio-studio`) is separate, external upstream software licensed under `AGPL-3.0-only`. This project neither forks, bundles, nor modifies Audio Studio's source code.
