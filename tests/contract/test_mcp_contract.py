@@ -119,12 +119,26 @@ def test_local_only_egress_guard_blocks_external_urls() -> None:
 def test_client_config_generator_handles_spaces_and_all_targets(tmp_path: Path) -> None:
     root = tmp_path / "Audio Studio Multi Agent MCP"
     as_path = tmp_path / "Puter Checkout" / "src" / "audio-studio"
-    for target in ("claude_desktop", "cursor", "vscode", "antigravity", "python_agent", "generic_mcp", "chatgpt_remote"):
+    for target in (
+        "claude_desktop",
+        "claude_code",
+        "codex",
+        "cursor",
+        "vscode",
+        "antigravity",
+        "python_agent",
+        "generic_mcp",
+        "chatgpt_remote",
+    ):
         cfg = generate_client_config(target, install_root=root, audio_studio_path=as_path, os_name="windows")
         assert isinstance(cfg, dict)
         if target == "vscode":
             assert "servers" in cfg
             assert str(root) in cfg["servers"]["audio-studio"]["args"]
+        elif target == "codex":
+            assert cfg["format"] == "toml"
+            assert "[mcp_servers.audio-studio]" in cfg["toml"]
+            assert str(root) in cfg["mcp_servers"]["audio-studio"]["args"]
         elif target == "chatgpt_remote":
             assert cfg["transport"] == "streamable_http"
         else:
@@ -135,6 +149,9 @@ def test_client_config_generator_handles_spaces_and_all_targets(tmp_path: Path) 
         uvx_cfg = generate_client_config(target, install_root=root, audio_studio_path=None, os_name="linux", use_uvx=True)
         if target == "vscode":
             assert uvx_cfg["servers"]["audio-studio"]["command"] == "uvx"
+        elif target == "codex":
+            assert uvx_cfg["mcp_servers"]["audio-studio"]["command"] == "uvx"
+            assert 'command = "uvx"' in uvx_cfg["toml"]
         elif target != "chatgpt_remote":
             assert uvx_cfg["mcpServers"]["audio-studio"]["command"] == "uvx"
 
@@ -166,3 +183,19 @@ def test_distribution_manifests_and_antigravity_plugin_install(tmp_path: Path) -
     assert (target_mcp.parent / "assets" / "logo.svg").is_file()
     written = json.loads(target_mcp.read_text(encoding="utf-8"))
     assert written["mcpServers"]["audio-studio"]["command"] == "uvx"
+
+    # 4. Claude Code .mcp.json write
+    claude_code_out = tmp_path / ".mcp.json"
+    assert cli_main(["configure-client", "claude_code", "--uvx", "--write", "--output", str(claude_code_out)]) == 0
+    cc_data = json.loads(claude_code_out.read_text(encoding="utf-8"))
+    assert cc_data["mcpServers"]["audio-studio"]["command"] == "uvx"
+
+    # 5. Codex config.toml idempotent upsert (preserves existing keys)
+    codex_out = tmp_path / "config.toml"
+    codex_out.write_text('model = "gpt-5"\n', encoding="utf-8")
+    assert cli_main(["configure-client", "codex", "--uvx", "--write", "--output", str(codex_out)]) == 0
+    assert cli_main(["configure-client", "codex", "--uvx", "--write", "--output", str(codex_out)]) == 0
+    codex_text = codex_out.read_text(encoding="utf-8")
+    assert 'model = "gpt-5"' in codex_text
+    assert codex_text.count("[mcp_servers.audio-studio]") == 1
+    assert 'command = "uvx"' in codex_text

@@ -26,7 +26,7 @@
 
 AI assistants can reason about audio workflows, loudness targets, and multitrack arrangements—but normally cannot drive a real DAW safely or transparently.
 
-**Audio Studio Multi-Agent MCP** connects **GitHub Copilot (VS Code), Claude Desktop, Google Antigravity, Cursor, ChatGPT, and custom Python agents** to an **unmodified local HeyPuter Audio Studio** running strictly on `127.0.0.1` inside a **visible headed Chromium window**. You watch every menu action, DSP effect, multitrack mix, and export happen live—with instant pause/resume for manual tweaking, cryptographic source-file protection, and independent FFmpeg/Python QA validation.
+**Audio Studio Multi-Agent MCP** connects **GitHub Copilot (VS Code), Claude Desktop, Claude Code, OpenAI Codex CLI, Google Antigravity, Cursor, ChatGPT, and custom Python agents** to an **unmodified local HeyPuter Audio Studio** running strictly on `127.0.0.1` inside a **visible headed Chromium window**. You watch every menu action, DSP effect, multitrack mix, and export happen live—with instant pause/resume for manual tweaking, cryptographic source-file protection, and independent FFmpeg/Python QA validation.
 
 ### What You Can Ask Your AI Agent
 
@@ -63,6 +63,8 @@ uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-c
 | :--- | :--- | :--- |
 | **GitHub Copilot (VS Code)** | Click the **Install in VS Code** badge above, or run:<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client vscode --uvx --write` | [VS Code & Cursor](docs/client-setup/cursor-vscode.md) |
 | **Claude Desktop** | Download & double-click `ai-audiostudio-mcp-*.mcpb` from [Releases](https://github.com/alidaghighi/Audio-Studio-Multi-Agent-MCP/releases), or run:<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client claude_desktop --uvx --write` | [Claude Desktop](docs/client-setup/claude-desktop.md) |
+| **Claude Code** | `claude mcp add --transport stdio audio-studio -- uvx ai-audiostudio-mcp --transport stdio --profile claude_desktop` | [Claude Code & Codex](docs/client-setup/claude-code-codex.md) |
+| **OpenAI Codex CLI** | `codex mcp add audio-studio -- uvx ai-audiostudio-mcp --transport stdio --profile cursor_vscode` | [Claude Code & Codex](docs/client-setup/claude-code-codex.md) |
 | **Google Antigravity** | Install the bundled plugin (MCP server + agent skill):<br>`uvx --from ai-audiostudio-mcp ai-audiostudio configure-client antigravity --uvx --write` | [Antigravity Plugin](docs/client-setup/antigravity.md) |
 | **Cursor** | `uvx --from ai-audiostudio-mcp ai-audiostudio configure-client cursor --uvx --write` | [VS Code & Cursor](docs/client-setup/cursor-vscode.md) |
 | **ChatGPT (Remote MCP)** | Opt-in local Streamable HTTP (`127.0.0.1:8765`) + Bearer auth + TLS tunnel | [ChatGPT Setup](docs/client-setup/chatgpt.md) |

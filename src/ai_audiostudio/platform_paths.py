@@ -201,6 +201,12 @@ def client_config_path(client: str, os_name: PlatformName | None = None, install
     if client == "vscode":
         return root / ".vscode" / "mcp.json"
 
+    if client == "claude_code":
+        return root / ".mcp.json"
+
+    if client == "codex":
+        return Path.home() / ".codex" / "config.toml"
+
     if client == "antigravity":
         return Path.home() / ".gemini" / "config" / "plugins" / "ai-audiostudio" / "mcp_config.json"
 

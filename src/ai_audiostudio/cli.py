@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -33,6 +34,34 @@ from ai_audiostudio.platform_paths import (
 from ai_audiostudio.settings import AppSettings, load_settings, write_local_settings
 
 
+def _toml_quote(value: str) -> str:
+    return json.dumps(value)
+
+
+def _format_codex_toml(server_entry: dict[str, Any]) -> str:
+    lines = [
+        "[mcp_servers.audio-studio]",
+        f"command = {_toml_quote(str(server_entry['command']))}",
+        "args = [" + ", ".join(_toml_quote(str(a)) for a in server_entry.get("args", [])) + "]",
+    ]
+    env_block = server_entry.get("env") or {}
+    if env_block:
+        env_pairs = ", ".join(f"{k} = {_toml_quote(str(v))}" for k, v in env_block.items())
+        lines.append(f"env = {{ {env_pairs} }}")
+    return "\n".join(lines) + "\n"
+
+
+def _upsert_codex_toml(existing_text: str, section_toml: str) -> str:
+    pattern = re.compile(
+        r"(?ms)^\[mcp_servers\.audio-studio\]\s*\n.*?(?=^\[|\Z)"
+    )
+    if pattern.search(existing_text):
+        return pattern.sub(section_toml.rstrip() + "\n", existing_text, count=1)
+    sep = "\n" if existing_text and not existing_text.endswith("\n") else ""
+    gap = "\n" if existing_text.strip() else ""
+    return f"{existing_text}{sep}{gap}{section_toml}"
+
+
 def generate_client_config(
     client: str,
     *,
@@ -48,6 +77,8 @@ def generate_client_config(
 
     profile_map = {
         "claude_desktop": "claude_desktop",
+        "claude_code": "claude_desktop",
+        "codex": "cursor_vscode",
         "cursor": "cursor_vscode",
         "vscode": "cursor_vscode",
         "antigravity": "python_agent",
@@ -103,6 +134,15 @@ def generate_client_config(
     }
     if env_block:
         server_entry["env"] = env_block
+
+    if client == "codex":
+        return {
+            "format": "toml",
+            "mcp_servers": {
+                "audio-studio": server_entry,
+            },
+            "toml": _format_codex_toml(server_entry),
+        }
 
     if client == "vscode":
         return {
@@ -235,6 +275,12 @@ def _cmd_configure_client(args: argparse.Namespace) -> int:
     if args.write:
         out_path = Path(args.output) if args.output else client_config_path(args.client, os_name=target_os, install_root=settings.install_root)
         out_path.parent.mkdir(parents=True, exist_ok=True)
+        if args.client == "codex":
+            existing_toml = out_path.read_text(encoding="utf-8") if out_path.is_file() else ""
+            updated_toml = _upsert_codex_toml(existing_toml, str(snippet["toml"]))
+            out_path.write_text(updated_toml, encoding="utf-8")
+            print(f"Wrote MCP configuration for {args.client} to: {out_path}")
+            return 0
         if args.client == "antigravity":
             template_dir = antigravity_plugin_source_dir()
             if template_dir.is_dir():
@@ -261,7 +307,10 @@ def _cmd_configure_client(args: argparse.Namespace) -> int:
         out_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
         print(f"Wrote MCP configuration for {args.client} to: {out_path}")
     else:
-        print(json.dumps(snippet, indent=2))
+        if args.client == "codex":
+            print(snippet["toml"], end="")
+        else:
+            print(json.dumps(snippet, indent=2))
     return 0
 
 
@@ -414,7 +463,17 @@ def main(argv: list[str] | None = None) -> int:
     p_cfg = sub.add_parser("configure-client", help="Generate OS-aware MCP configuration for supported clients")
     p_cfg.add_argument(
         "client",
-        choices=["claude_desktop", "cursor", "vscode", "antigravity", "python_agent", "generic_mcp", "chatgpt_remote"],
+        choices=[
+            "claude_desktop",
+            "claude_code",
+            "codex",
+            "cursor",
+            "vscode",
+            "antigravity",
+            "python_agent",
+            "generic_mcp",
+            "chatgpt_remote",
+        ],
     )
     p_cfg.add_argument("--install-root", default=None)
     p_cfg.add_argument("--audio-studio-path", default=None)
