@@ -58,6 +58,7 @@ packages = ["src/ai_audiostudio"]
 "config/upstream_manifest.json" = "ai_audiostudio/data/upstream_manifest.json"
 "config/client_profiles.example.yaml" = "ai_audiostudio/data/client_profiles.example.yaml"
 "config/permissions.example.yaml" = "ai_audiostudio/data/permissions.example.yaml"
+"integrations/antigravity-plugin" = "ai_audiostudio/data/antigravity-plugin"
 
 [tool.hatch.build.targets.sdist]
 include = [
@@ -67,6 +68,7 @@ include = [
   "/config/client_profiles.example.yaml",
   "/config/permissions.example.yaml",
   "/config/settings.example.yaml",
+  "/integrations",
   "/README.md",
   "/LICENSE",
   "/pyproject.toml",

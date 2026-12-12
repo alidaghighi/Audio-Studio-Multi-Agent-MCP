@@ -1,0 +1,63 @@
+{
+  "manifest_version": "0.2",
+  "name": "ai-audiostudio-mcp",
+  "display_name": "HeyPuter Audio Studio Multi-Agent MCP",
+  "version": "0.1.0",
+  "description": "Control an unmodified local HeyPuter Audio Studio instance in live headed Chromium with multi-agent locking, source protection, and independent audio QA.",
+  "long_description": "Connects Claude Desktop to an unmodified local HeyPuter Audio Studio server on 127.0.0.1. Launches headed Chromium by default so you can watch waveform editing, DSP effects, restoration, multitrack mixing, and WAV/FLAC/MP3 export live with instant human pause/resume and independent FFmpeg/Python QA.",
+  "author": {
+    "name": "HeyPuter Audio Studio MCP Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "audio",
+    "audio-studio",
+    "daw",
+    "playwright",
+    "multi-agent"
+  ],
+  "server": {
+    "type": "python",
+    "entry_point": "ai-audiostudio-mcp",
+    "mcp_config": {
+      "command": "uvx",
+      "args": [
+        "ai-audiostudio-mcp",
+        "--transport",
+        "stdio",
+        "--profile",
+        "claude_desktop"
+      ],
+      "env": {
+        "AUDIO_STUDIO_PATH": "${user_config.audio_studio_path}",
+        "AUDIO_STUDIO_BROWSER_MODE": "${user_config.browser_mode}"
+      }
+    }
+  },
+  "user_config": {
+    "audio_studio_path": {
+      "type": "directory",
+      "title": "Local Audio Studio Directory (Optional)",
+      "description": "Path to your existing local HeyPuter/everything/src/audio-studio checkout. Leave blank if already configured via 'ai-audiostudio setup'.",
+      "required": false
+    },
+    "browser_mode": {
+      "type": "string",
+      "title": "Browser Mode",
+      "description": "Use 'headed' (default) to watch edits live in Chromium, or 'headless' for background runs.",
+      "default": "headed",
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.12"
+    }
+  }
+}

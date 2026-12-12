@@ -1,10 +1,22 @@
-# Cursor & VS Code Setup Guide
+# GitHub Copilot (VS Code) & Cursor Setup Guide
 
-Connect **Cursor** or **Visual Studio Code** (Copilot / MCP extension) to HeyPuter Audio Studio Multi-Agent MCP over local `stdio` transport.
+Connect **GitHub Copilot in Visual Studio Code** or **Cursor** to HeyPuter Audio Studio Multi-Agent MCP over local `stdio` transport.
 
 ---
 
-## 1. Generate Configuration Automatically
+## 0. One-Click Install for VS Code / GitHub Copilot (`uvx`)
+
+[![Install in VS Code](https://img.shields.io/badge/VS%20Code%20%2F%20Copilot-Install%20MCP-007ACC?logo=visualstudiocode)](https://vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
+
+Or run the portable `uvx` config generator (no git clone required after `ai-audiostudio setup`):
+```bash
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client vscode --uvx --write
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client cursor --uvx --write
+```
+
+---
+
+## 1. Generate Configuration Automatically (Local Checkout)
 
 ```bash
 # Cursor (.cursor/mcp.json)

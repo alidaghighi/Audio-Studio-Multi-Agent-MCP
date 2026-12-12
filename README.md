@@ -3,6 +3,8 @@
 A cross-platform (**Windows, macOS, Linux**), local-first, multi-agent [Model Context Protocol (MCP)](https://modelcontextprotocol.io/specification) server that lets AI agents—including **Claude Desktop, ChatGPT, Cursor, VS Code, custom Python agents, and any MCP client**—open, inspect, edit, mix, master, export, and QA-validate audio inside an **unmodified local installation of HeyPuter Audio Studio** (`src/audio-studio` from [`HeyPuter/everything`](https://github.com/HeyPuter/everything)).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Install in VS Code (GitHub Copilot)](https://img.shields.io/badge/VS%20Code%20%2F%20Copilot-Install%20MCP-007ACC?logo=visualstudiocode)](https://vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
+[![Install in VS Code Insiders](https://img.shields.io/badge/VS%20Code%20Insiders-Install%20MCP-24BFA5?logo=visualstudiocode)](https://insiders.vscode.dev/redirect/mcp/install?name=audio-studio&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22ai-audiostudio-mcp%22%2C%22--transport%22%2C%22stdio%22%2C%22--profile%22%2C%22cursor_vscode%22%5D%7D)
 
 ---
 
@@ -30,7 +32,26 @@ A cross-platform (**Windows, macOS, Linux**), local-first, multi-agent [Model Co
 
 ## Quick Start
 
-### 1. Clone and Install
+### Fastest Path — Install via `uvx` (No Git Clone Needed)
+
+Once published to PyPI, anyone with `uv` + Node.js `>= 22.12` can bootstrap and connect in two commands:
+
+```bash
+# 1. One-time local bootstrap (sparse-clones unmodified Audio Studio + installs Playwright Chromium)
+uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium
+
+# 2. Wire into your AI client (pick one or more)
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client vscode --uvx --write         # GitHub Copilot / VS Code
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client claude_desktop --uvx --write # Claude Desktop
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client antigravity --uvx --write    # Google Antigravity plugin
+```
+
+Or download ready-made client bundles from **GitHub Releases**:
+- **Claude Desktop:** double-click `ai-audiostudio-mcp-<version>.mcpb`
+- **Google Antigravity:** extract `ai-audiostudio-mcp-<version>-antigravity-plugin.zip` into `~/.gemini/config/plugins/`
+- **VS Code / GitHub Copilot:** click the **Install in VS Code** badge above
+
+### Alternative — Clone and Install From Source
 
 **Windows (PowerShell):**
 ```powershell
@@ -91,9 +112,10 @@ ai-audiostudio configure-client chatgpt_remote
 Add `--write` to merge the snippet into your client's standard config file (or `--output <path>` to write to a specific path).
 
 Detailed per-client guides:
-- [Claude Desktop (Windows, macOS, Linux)](docs/client-setup/claude-desktop.md)
+- [GitHub Copilot (VS Code) & Cursor](docs/client-setup/cursor-vscode.md)
+- [Claude Desktop (Windows, macOS, Linux + `.mcpb`)](docs/client-setup/claude-desktop.md)
+- [Google Antigravity (Plugin Bundle)](docs/client-setup/antigravity.md)
 - [ChatGPT (Streamable HTTP + TLS Tunnel)](docs/client-setup/chatgpt.md)
-- [Cursor & VS Code](docs/client-setup/cursor-vscode.md)
 - [Custom Python Agents](docs/client-setup/python-agents.md)
 - [Generic MCP Clients](docs/client-setup/generic-mcp.md)
 

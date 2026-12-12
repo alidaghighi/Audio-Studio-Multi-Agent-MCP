@@ -12,15 +12,22 @@ Connect **Claude Desktop** to HeyPuter Audio Studio Multi-Agent MCP over local `
 
 ---
 
-## 2. Generate Configuration Automatically
+## 2. Install Options
 
-Run the built-in config generator:
+### Option A — Double-Click Desktop Extension (`.mcpb`)
+1. Complete the one-time local bootstrap:
+   ```bash
+   uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium
+   ```
+2. Download `ai-audiostudio-mcp-<version>.mcpb` from **GitHub Releases** and double-click it to install in Claude Desktop.
+
+### Option B — Automatic `uvx` or Local Config Generator
 
 ```bash
-# Preview OS-accurate JSON snippet
-ai-audiostudio configure-client claude_desktop
+# Portable uvx config (no git clone needed)
+uvx --from ai-audiostudio-mcp ai-audiostudio configure-client claude_desktop --uvx --write
 
-# Or merge directly into your Claude Desktop config file
+# Or local checkout .venv config
 ai-audiostudio configure-client claude_desktop --write
 ```
 

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "audio-studio": {
+      "command": "uvx",
+      "args": [
+        "ai-audiostudio-mcp",
+        "--transport",
+        "stdio",
+        "--profile",
+        "python_agent"
+      ]
+    }
+  }
+}

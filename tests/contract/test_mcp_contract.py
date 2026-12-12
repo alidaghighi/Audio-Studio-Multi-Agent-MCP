@@ -119,7 +119,7 @@ def test_local_only_egress_guard_blocks_external_urls() -> None:
 def test_client_config_generator_handles_spaces_and_all_targets(tmp_path: Path) -> None:
     root = tmp_path / "Audio Studio Multi Agent MCP"
     as_path = tmp_path / "Puter Checkout" / "src" / "audio-studio"
-    for target in ("claude_desktop", "cursor", "vscode", "python_agent", "generic_mcp", "chatgpt_remote"):
+    for target in ("claude_desktop", "cursor", "vscode", "antigravity", "python_agent", "generic_mcp", "chatgpt_remote"):
         cfg = generate_client_config(target, install_root=root, audio_studio_path=as_path, os_name="windows")
         assert isinstance(cfg, dict)
         if target == "vscode":
@@ -130,3 +130,39 @@ def test_client_config_generator_handles_spaces_and_all_targets(tmp_path: Path) 
         else:
             assert "mcpServers" in cfg
             assert str(root) in cfg["mcpServers"]["audio-studio"]["args"]
+
+        # Portable uvx config should never embed local .venv paths
+        uvx_cfg = generate_client_config(target, install_root=root, audio_studio_path=None, os_name="linux", use_uvx=True)
+        if target == "vscode":
+            assert uvx_cfg["servers"]["audio-studio"]["command"] == "uvx"
+        elif target != "chatgpt_remote":
+            assert uvx_cfg["mcpServers"]["audio-studio"]["command"] == "uvx"
+
+
+@pytest.mark.contract
+def test_distribution_manifests_and_antigravity_plugin_install(tmp_path: Path) -> None:
+    import json
+
+    from ai_audiostudio.cli import main as cli_main
+
+    repo_root = Path(__file__).resolve().parents[2]
+
+    # 1. MCP Registry server.json
+    server_json = json.loads((repo_root / "server.json").read_text(encoding="utf-8"))
+    assert server_json["packages"][0]["registry_type"] == "pypi"
+    assert server_json["packages"][0]["identifier"] == "ai-audiostudio-mcp"
+
+    # 2. Claude Desktop .mcpb manifest
+    mcpb = json.loads((repo_root / "integrations" / "claude-desktop-mcpb" / "manifest.json").read_text(encoding="utf-8"))
+    assert mcpb["server"]["mcp_config"]["command"] == "uvx"
+
+    # 3. Antigravity plugin install via CLI --write copies full bundle + mcp_config.json
+    target_mcp = tmp_path / "antigravity-plugin-out" / "mcp_config.json"
+    rc = cli_main(["configure-client", "antigravity", "--uvx", "--write", "--output", str(target_mcp)])
+    assert rc == 0
+    assert target_mcp.is_file()
+    assert (target_mcp.parent / "plugin.json").is_file()
+    assert (target_mcp.parent / "skills" / "audio-studio" / "SKILL.md").is_file()
+    assert (target_mcp.parent / "assets" / "logo.svg").is_file()
+    written = json.loads(target_mcp.read_text(encoding="utf-8"))
+    assert written["mcpServers"]["audio-studio"]["command"] == "uvx"

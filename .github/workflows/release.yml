@@ -52,10 +52,14 @@ jobs:
                   'ai_audiostudio/data/upstream_manifest.json',
                   'ai_audiostudio/data/client_profiles.example.yaml',
                   'ai_audiostudio/data/permissions.example.yaml',
+                  'ai_audiostudio/data/antigravity-plugin/plugin.json',
               ):
                   assert req in names, f'Missing {req} from wheel'
           print('Wheel package data verified:', wheels[0])
           "
+
+      - name: Build Claude Desktop (.mcpb) and Antigravity plugin (.zip) bundles
+        run: uv run python scripts/build_bundles.py
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -105,3 +109,5 @@ jobs:
           files: |
             dist/*.whl
             dist/*.tar.gz
+            dist/*.mcpb
+            dist/*-antigravity-plugin.zip
