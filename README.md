@@ -176,6 +176,39 @@ AUDIO_STUDIO_TEST_HEADLESS=1 uv run pytest tests/drift tests/e2e_audiostudio -v
 
 </details>
 
+<details>
+<summary><strong>Uninstall</strong></summary>
+
+Uninstalling **never deletes** your source audio, `projects/`, `exports/`, `backups/`, or any external `HeyPuter/everything` checkout.
+
+**1. Disconnect from your AI client(s):**
+
+| Client | Removal |
+| :--- | :--- |
+| **Claude Code** | `claude mcp remove audio-studio` (or remove `"audio-studio"` from `.mcp.json`) |
+| **OpenAI Codex CLI** | `codex mcp remove audio-studio` (or remove `[mcp_servers.audio-studio]` from `~/.codex/config.toml`) |
+| **GitHub Copilot (VS Code)** | Remove `"audio-studio"` from `.vscode/mcp.json` or User `mcp.json` |
+| **Cursor** | Remove `"audio-studio"` from `~/.cursor/mcp.json` or `.cursor/mcp.json` |
+| **Claude Desktop** | Remove the `.mcpb` extension in **Settings → Extensions** or remove `"audio-studio"` from `claude_desktop_config.json` |
+| **Google Antigravity** | Uninstall **HeyPuter Audio Studio MCP** in **Plugins** or delete `~/.gemini/config/plugins/ai-audiostudio/` |
+
+**2. Clean local runtime caches (`browser-profile/`, `temp/`, `logs/`):**
+
+```bash
+# uvx installs (preview first, then confirm with --yes)
+uvx --from ai-audiostudio-mcp ai-audiostudio uninstall
+uvx --from ai-audiostudio-mcp ai-audiostudio uninstall --yes
+uv cache clean ai-audiostudio-mcp
+
+# Source clone installs (Windows / macOS & Linux)
+.\scripts\windows\uninstall.ps1 --yes --remove-venv
+./scripts/unix/uninstall.sh --yes --remove-venv
+```
+
+See [docs/operations/update-and-uninstall.md](docs/operations/update-and-uninstall.md) for full details (including optional OS keyring cleanup).
+
+</details>
+
 ---
 
 ## Documentation
