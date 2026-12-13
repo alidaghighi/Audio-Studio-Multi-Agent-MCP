@@ -199,3 +199,44 @@ def test_distribution_manifests_and_antigravity_plugin_install(tmp_path: Path) -
     assert 'model = "gpt-5"' in codex_text
     assert codex_text.count("[mcp_servers.audio-studio]") == 1
     assert 'command = "uvx"' in codex_text
+
+
+@pytest.mark.contract
+def test_missing_audio_studio_path_returns_configuration_required_and_resolves_parent_dir(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from ai_audiostudio.audiostudio.integrity import assert_upstream_unmodified
+    from ai_audiostudio.bridge.protocol import ErrorCode, ToolError
+    from ai_audiostudio.cli import main as cli_main
+    from ai_audiostudio.cli import normalize_audio_studio_input
+
+    # 1. Unset AUDIO_STUDIO_PATH raises CONFIGURATION_REQUIRED (not misleading SOURCE_TREE_MODIFIED)
+    with pytest.raises(ToolError) as exc_info:
+        assert_upstream_unmodified(None)
+    assert exc_info.value.code == ErrorCode.CONFIGURATION_REQUIRED
+    assert "ai-audiostudio setup" in exc_info.value.message
+
+    # 2. normalize_audio_studio_input strips quotes and resolves parent HeyPuter/everything -> src/audio-studio
+    fake_repo = tmp_path / "everything"
+    fake_as = fake_repo / "src" / "audio-studio"
+    fake_as.mkdir(parents=True)
+    (fake_as / "package.json").write_text('{"name":"audio-studio"}', encoding="utf-8")
+    assert normalize_audio_studio_input(f'"{fake_repo}"') == fake_as.resolve()
+
+    # 3. Non-interactive configure-client --write warns clearly when AUDIO_STUDIO_PATH is missing
+    empty_root = tmp_path / "empty-root"
+    out_cfg = tmp_path / "out" / "mcp_config.json"
+    rc = cli_main(
+        [
+            "configure-client",
+            "antigravity",
+            "--uvx",
+            "--write",
+            "--non-interactive",
+            "--install-root",
+            str(empty_root),
+            "--output",
+            str(out_cfg),
+        ]
+    )
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert "AUDIO_STUDIO_PATH" in captured.err

@@ -14,6 +14,7 @@ from ai_audiostudio.platform_paths import (
     default_install_root,
     detect_host_platform,
     package_repo_root,
+    user_data_dir,
 )
 
 
@@ -169,6 +170,13 @@ def load_settings(
         loaded = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or {}
         if isinstance(loaded, dict):
             data.update(loaded)
+    elif install_root is None:
+        # Fallback to user-scoped app-data settings.yaml so uvx finds settings written by setup
+        user_yaml = user_data_dir() / "config" / "settings.yaml"
+        if user_yaml.is_file():
+            loaded = yaml.safe_load(user_yaml.read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict):
+                data.update(loaded)
 
     # 2. Local gitignored .env
     dotenv_vals = _parse_dotenv(root / ".env")
@@ -212,7 +220,7 @@ def load_settings(
     return AppSettings(**data)
 
 
-def write_local_settings(settings: AppSettings) -> Path:
+def write_local_settings(settings: AppSettings, *, also_update_user_default: bool = False) -> Path:
     """Persist local machine settings into gitignored config/settings.yaml."""
     settings.config_dir.mkdir(parents=True, exist_ok=True)
     target = settings.config_dir / "settings.yaml"
@@ -233,5 +241,13 @@ def write_local_settings(settings: AppSettings) -> Path:
         "log_level": settings.log_level,
     }
     header = "# Local machine configuration (GITIGNORED - DO NOT COMMIT)\n"
-    target.write_text(header + yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
+    content = header + yaml.safe_dump(payload, sort_keys=False)
+    target.write_text(content, encoding="utf-8")
+
+    if also_update_user_default:
+        user_target = user_data_dir() / "config" / "settings.yaml"
+        if user_target.resolve() != target.resolve():
+            user_target.parent.mkdir(parents=True, exist_ok=True)
+            user_target.write_text(content, encoding="utf-8")
+
     return target

@@ -47,6 +47,18 @@ def detect_host_platform(override: str = "auto") -> HostPlatform:
     )
 
 
+def user_data_dir() -> Path:
+    """Return the standard OS user-scoped data directory for ai-audiostudio-mcp."""
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        return (base / "ai-audiostudio-mcp").resolve()
+    if sys.platform == "darwin":
+        return (Path.home() / "Library" / "Application Support" / "ai-audiostudio-mcp").resolve()
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg) if xdg else Path.home() / ".local" / "share"
+    return (base / "ai-audiostudio-mcp").resolve()
+
+
 def default_install_root() -> Path:
     """Resolve <INSTALL_ROOT> from env var, repo checkout root, or user data dir."""
     env_home = os.environ.get("AI_AUDIOSTUDIO_HOME", "").strip()
@@ -58,14 +70,7 @@ def default_install_root() -> Path:
         if (parent / "pyproject.toml").is_file():
             return parent
     # Fallback to user-scoped data dir for wheel/uvx installs
-    if os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
-        return (base / "ai-audiostudio-mcp").resolve()
-    if sys.platform == "darwin":
-        return (Path.home() / "Library" / "Application Support" / "ai-audiostudio-mcp").resolve()
-    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
-    base = Path(xdg) if xdg else Path.home() / ".local" / "share"
-    return (base / "ai-audiostudio-mcp").resolve()
+    return user_data_dir()
 
 
 def package_repo_root() -> Path:

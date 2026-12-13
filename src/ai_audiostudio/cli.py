@@ -173,25 +173,50 @@ def _cmd_discover(args: argparse.Namespace) -> int:
     return 0 if report["upstream"].get("integrity", {}).get("source_tree_clean", False) else 1
 
 
+def normalize_audio_studio_input(raw: str) -> Path:
+    """Strip surrounding quotes and auto-resolve HeyPuter/everything root to src/audio-studio."""
+    cleaned = raw.strip().strip('"').strip("'")
+    candidate = Path(cleaned).expanduser().resolve()
+    nested = candidate / "src" / "audio-studio"
+    if not (candidate / "package.json").is_file() and (nested / "package.json").is_file():
+        return nested
+    return candidate
+
+
+def _ensure_npm_deps_and_chromium(as_path: Path, *, install_chromium: bool = False) -> None:
+    if not (as_path / "node_modules").is_dir():
+        npm_bin = find_npm_binary()
+        if not npm_bin:
+            raise RuntimeError("npm binary not found to install Audio Studio dependencies.")
+        print("Installing Audio Studio npm dependencies (node_modules missing)...")
+        proc = subprocess.run([str(npm_bin), "ci"], cwd=str(as_path), stdin=subprocess.DEVNULL, check=False)
+        if proc.returncode != 0:
+            subprocess.run([str(npm_bin), "install", "--no-save"], cwd=str(as_path), stdin=subprocess.DEVNULL, check=True)
+    if install_chromium:
+        print("Installing Playwright Chromium runtime...")
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], stdin=subprocess.DEVNULL, check=True)
+
+
 def _cmd_install(args: argparse.Namespace) -> int:
     detected = detect_host_platform(args.platform)
     install_root_default = Path(args.install_root).expanduser().resolve() if args.install_root else default_install_root()
 
     if not args.non_interactive:
         print(f"Detected platform: {detected.os_name} ({detected.architecture}), display_available={detected.display_available}")
-        entered_root = input(f"Install root [<INSTALL_ROOT>] ({install_root_default}): ").strip()
+        entered_root = input(f"Install root [<INSTALL_ROOT>] ({install_root_default}): ").strip().strip('"').strip("'")
         install_root = Path(entered_root).expanduser().resolve() if entered_root else install_root_default
     else:
         install_root = install_root_default
 
-    existing = load_settings(install_root=install_root, audio_studio_path=args.audio_studio_path)
+    normalized_arg = normalize_audio_studio_input(args.audio_studio_path) if args.audio_studio_path else None
+    existing = load_settings(install_root=install_root, audio_studio_path=normalized_arg)
     as_path = existing.audio_studio_path
     if args.sparse_checkout:
         as_path = sparse_checkout_audio_studio(install_root)
     elif not as_path and not args.non_interactive:
         entered_as = input("Path to existing local HeyPuter/everything/src/audio-studio (leave blank to sparse-clone): ").strip()
         if entered_as:
-            as_path = Path(entered_as).expanduser().resolve()
+            as_path = normalize_audio_studio_input(entered_as)
         else:
             as_path = sparse_checkout_audio_studio(install_root)
 
@@ -208,20 +233,11 @@ def _cmd_install(args: argparse.Namespace) -> int:
         print(f"ERROR: Python >= 3.12 is required (found: {prereqs['python']['version']}).", file=sys.stderr)
         return 2
 
-    # Install Audio Studio npm dependencies ONLY if node_modules is missing (zero tracked source changes)
-    if not (as_path / "node_modules").is_dir():
-        npm_bin = find_npm_binary()
-        if not npm_bin:
-            print("ERROR: npm binary not found to install Audio Studio dependencies.", file=sys.stderr)
-            return 2
-        print("Installing Audio Studio npm dependencies (node_modules missing)...")
-        proc = subprocess.run([str(npm_bin), "ci"], cwd=str(as_path), check=False)
-        if proc.returncode != 0:
-            subprocess.run([str(npm_bin), "install", "--no-save"], cwd=str(as_path), check=True)
-
-    if getattr(args, "install_chromium", False):
-        print("Installing Playwright Chromium runtime...")
-        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], stdin=subprocess.DEVNULL, check=True)
+    try:
+        _ensure_npm_deps_and_chromium(as_path, install_chromium=bool(getattr(args, "install_chromium", False)))
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
 
     settings = AppSettings(
         platform=detected.os_name,
@@ -232,7 +248,7 @@ def _cmd_install(args: argparse.Namespace) -> int:
         block_external_egress=True,
     )
     settings.ensure_runtime_dirs()
-    cfg_file = write_local_settings(settings)
+    cfg_file = write_local_settings(settings, also_update_user_default=True)
 
     # Ensure local auth token exists in OS keyring / restricted fallback
     runtime = StudioRuntime(settings)
@@ -262,8 +278,44 @@ def _cmd_install(args: argparse.Namespace) -> int:
 
 
 def _cmd_configure_client(args: argparse.Namespace) -> int:
-    settings = load_settings(install_root=args.install_root, audio_studio_path=args.audio_studio_path)
+    normalized_as = normalize_audio_studio_input(args.audio_studio_path) if args.audio_studio_path else None
+    settings = load_settings(install_root=args.install_root, audio_studio_path=normalized_as)
     target_os: PlatformName | None = None if args.platform == "auto" else args.platform
+
+    has_valid_as = bool(settings.audio_studio_path and (settings.audio_studio_path / "package.json").is_file())
+    if args.write and not has_valid_as:
+        non_interactive = bool(getattr(args, "non_interactive", False))
+        if not non_interactive and sys.stdin.isatty():
+            print("Local HeyPuter Audio Studio (<AUDIO_STUDIO_PATH>) is not configured yet.")
+            entered_as = input(
+                "Path to existing local HeyPuter/everything/src/audio-studio (press Enter to sparse-clone automatically): "
+            ).strip()
+            if entered_as:
+                as_path = normalize_audio_studio_input(entered_as)
+            else:
+                as_path = sparse_checkout_audio_studio(settings.install_root)
+            if not (as_path / "package.json").is_file():
+                print(
+                    f"ERROR: Valid <AUDIO_STUDIO_PATH> containing package.json not found at '{as_path}'.",
+                    file=sys.stderr,
+                )
+                return 2
+            try:
+                _ensure_npm_deps_and_chromium(as_path, install_chromium=True)
+            except RuntimeError as exc:
+                print(f"ERROR: {exc}", file=sys.stderr)
+                return 2
+            settings.audio_studio_path = as_path
+            settings.ensure_runtime_dirs()
+            write_local_settings(settings, also_update_user_default=True)
+        else:
+            print(
+                "WARNING: <AUDIO_STUDIO_PATH> is not configured yet. Before launching Audio Studio from your MCP client, run:\n"
+                "  uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium\n"
+                "  (or pass --audio-studio-path <path-to-HeyPuter/everything/src/audio-studio>)",
+                file=sys.stderr,
+            )
+
     snippet = generate_client_config(
         args.client,
         install_root=settings.install_root,
@@ -481,6 +533,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cfg.add_argument("--uvx", action="store_true", help="Emit portable uvx launch config (PyPI install, no git clone required)")
     p_cfg.add_argument("--write", action="store_true")
     p_cfg.add_argument("--output", default=None)
+    p_cfg.add_argument("--non-interactive", action="store_true", help="Skip interactive setup prompt if AUDIO_STUDIO_PATH is unset")
     p_cfg.set_defaults(func=_cmd_configure_client)
 
     p_diag = sub.add_parser("diagnose", help="Run platform, upstream-integrity, server, and optional browser diagnostics")

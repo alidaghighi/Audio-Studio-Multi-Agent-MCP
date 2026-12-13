@@ -21,6 +21,7 @@ Install **HeyPuter Audio Studio Multi-Agent MCP** into **Google Antigravity** as
 ```bash
 uvx --from ai-audiostudio-mcp ai-audiostudio configure-client antigravity --uvx --write
 ```
+*(If you haven't run `ai-audiostudio setup` yet, this command will automatically prompt for your local `HeyPuter/everything/src/audio-studio` path—or press **Enter** to sparse-clone it—install Playwright Chromium, and write `AUDIO_STUDIO_PATH` directly into `mcp_config.json`.)*
 
 ### From a Local Git Checkout
 ```bash
@@ -41,9 +42,13 @@ Bundle contents:
 
 ## 3. Option B — Download Plugin Zip From GitHub Releases
 
-1. Download `ai-audiostudio-mcp-<version>-antigravity-plugin.zip` from **GitHub Releases**.
-2. Extract the `ai-audiostudio/` folder into `~/.gemini/config/plugins/` (`%USERPROFILE%\.gemini\config\plugins\` on Windows).
-3. Restart Antigravity (or refresh the **Plugins** panel) and toggle **HeyPuter Audio Studio MCP** on.
+1. Complete the one-time setup so `uvx` knows where local Audio Studio is installed (or add `"env": { "AUDIO_STUDIO_PATH": "<path-to-src/audio-studio>" }` inside `mcp_config.json`):
+   ```bash
+   uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium
+   ```
+2. Download `ai-audiostudio-mcp-<version>-antigravity-plugin.zip` from **GitHub Releases**.
+3. Extract the `ai-audiostudio/` folder into `~/.gemini/config/plugins/` (`%USERPROFILE%\.gemini\config\plugins\` on Windows).
+4. Restart Antigravity (or refresh the **Plugins** panel) and toggle **HeyPuter Audio Studio MCP** on.
 
 ---
 

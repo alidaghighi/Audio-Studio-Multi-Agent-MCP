@@ -148,6 +148,14 @@ def assert_upstream_unmodified(
     *,
     strict_lockfile: bool = False,
 ) -> UpstreamIntegrityResult:
+    if not audio_studio_path or not audio_studio_path.is_dir():
+        raise ToolError(
+            ErrorCode.CONFIGURATION_REQUIRED,
+            "AUDIO_STUDIO_PATH is not configured or does not exist. Run: "
+            "uvx --from ai-audiostudio-mcp ai-audiostudio setup --sparse-checkout --install-chromium "
+            "(or pass --audio-studio-path <path-to-HeyPuter/everything/src/audio-studio>), then reload your MCP client.",
+            details={"configured_audio_studio_path": str(audio_studio_path) if audio_studio_path else None},
+        )
     res = verify_upstream_integrity(audio_studio_path, manifest_path, strict_lockfile=strict_lockfile)
     if not res.source_tree_clean:
         raise ToolError(
