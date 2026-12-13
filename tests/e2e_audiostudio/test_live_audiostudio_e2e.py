@@ -93,17 +93,34 @@ async def test_live_headed_waveform_multitrack_and_crash_recovery_e2e(tmp_path: 
         # Confirm source WAV SHA-256 is completely untouched
         assert sha256_file(source_wav) == source_sha
 
-        # 6. Execute real Multitrack workflow visibly inside Audio Studio
+        # 6. Execute real Multitrack workflow visibly inside Audio Studio (including open-doc switching & doc_id clip insert)
+        waveform_doc_id = opened["document"]["id"]
         proj = await runtime.session_ops.create_project(name="E2E Mix", template="podcast", sample_rate=48000)
         assert proj["created"] is True
         assert proj["project"]["kind"] == "session"
+        session_doc_id = proj["project"]["id"]
+
+        # List open tabs, switch back to waveform tab by doc_id, then switch back to session
+        docs_info = await runtime.session_ops.list_documents()
+        doc_ids = {d["id"] for d in docs_info["documents"]}
+        assert {waveform_doc_id, session_doc_id}.issubset(doc_ids)
+
+        switched_wf = await runtime.session_ops.switch_document(waveform_doc_id)
+        assert switched_wf["id"] == waveform_doc_id
+        assert switched_wf["editor_mode"] == "waveform"
+
+        switched_mt = await runtime.session_ops.switch_document(session_doc_id)
+        assert switched_mt["id"] == session_doc_id
+        assert switched_mt["editor_mode"] == "multitrack"
 
         tracks = await runtime.multitrack_ops.get_tracks()
         assert len(tracks["tracks"]) >= 2
         first_track_id = tracks["tracks"][0]["id"]
 
-        added = await runtime.multitrack_ops.add_clip(str(source_wav), track_id=first_track_id, start_seconds=0.0)
+        # Insert already-open waveform document directly by doc_id (no disk path needed!)
+        added = await runtime.multitrack_ops.add_clip(doc_id=waveform_doc_id, track_id=first_track_id, start_seconds=0.0)
         assert added["added"] is True
+        assert added["source_doc_id"] == waveform_doc_id
         assert len(added["clips"]) >= 1
 
         vol_res = await runtime.multitrack_ops.set_track_volume(first_track_id, -3.0)

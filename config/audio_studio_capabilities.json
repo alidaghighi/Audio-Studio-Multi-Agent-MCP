@@ -211,6 +211,28 @@
       "live_tested_headed": true
     },
     {
+      "tool": "audiostudio_list_documents",
+      "category": "session",
+      "execution_route": "audio_studio_native_api",
+      "supported": true,
+      "scope": ["waveform", "multitrack"],
+      "sync_mode": "sync",
+      "contract": "List all open AudioFile and Session documents from window.as.documents (id, kind, name, active, sampleRate, channelCount, duration, dirty)",
+      "verification": "Matches open tabs in Audio Studio",
+      "live_tested_headed": true
+    },
+    {
+      "tool": "audiostudio_switch_document",
+      "category": "session",
+      "execution_route": "audio_studio_native_api",
+      "supported": true,
+      "scope": ["waveform", "multitrack"],
+      "sync_mode": "sync",
+      "contract": "Activate an already-open document by ID (e.g. f1, s1) or unique open filename via window.as.activate(doc)",
+      "verification": "window.as.active.id equals target document id",
+      "live_tested_headed": true
+    },
+    {
       "tool": "audiostudio_get_editor_mode",
       "category": "session",
       "execution_route": "audio_studio_native_api",

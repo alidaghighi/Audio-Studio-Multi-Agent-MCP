@@ -22,6 +22,7 @@ class AppSettings(BaseModel):
     platform: Literal["auto", "windows", "macos", "linux"] = "auto"
     install_root: Path = Field(default_factory=default_install_root)
     audio_studio_path: Path | None = None
+    allowed_media_dirs: list[Path] = Field(default_factory=list)
     local_only: bool = True
     host: str = "127.0.0.1"
     port: int = 5621
@@ -43,6 +44,25 @@ class AppSettings(BaseModel):
     )
     client_profile: str = "generic_mcp"
     log_level: str = "INFO"
+
+    @field_validator("allowed_media_dirs", mode="before")
+    @classmethod
+    def normalize_media_dirs(cls, v: object) -> list[Path]:
+        if not v:
+            return []
+        raw_items = [v] if isinstance(v, (str, Path)) else list(v) if isinstance(v, (list, tuple, set)) else []
+        resolved: list[Path] = []
+        seen: set[str] = set()
+        for item in raw_items:
+            text = str(item).strip().strip('"').strip("'")
+            if not text:
+                continue
+            p = Path(text).expanduser().resolve()
+            key = str(p).lower() if os.name == "nt" else str(p)
+            if key not in seen:
+                seen.add(key)
+                resolved.append(p)
+        return resolved
 
     @field_validator("host", "http_host")
     @classmethod
@@ -186,6 +206,13 @@ def load_settings(
         data["install_root"] = Path(env_merged["AI_AUDIOSTUDIO_HOME"]).expanduser().resolve()
     if env_merged.get("AUDIO_STUDIO_PATH"):
         data["audio_studio_path"] = Path(env_merged["AUDIO_STUDIO_PATH"]).expanduser().resolve()
+    if env_merged.get("AUDIO_STUDIO_MEDIA_DIRS"):
+        existing_dirs = list(data.get("allowed_media_dirs") or [])
+        for part in env_merged["AUDIO_STUDIO_MEDIA_DIRS"].split(os.pathsep):
+            cleaned = part.strip().strip('"').strip("'")
+            if cleaned:
+                existing_dirs.append(cleaned)
+        data["allowed_media_dirs"] = existing_dirs
     if env_merged.get("AUDIO_STUDIO_HOST"):
         data["host"] = env_merged["AUDIO_STUDIO_HOST"]
     if env_merged.get("AUDIO_STUDIO_PORT"):
@@ -228,6 +255,7 @@ def write_local_settings(settings: AppSettings, *, also_update_user_default: boo
         "platform": settings.platform,
         "install_root": str(settings.install_root),
         "audio_studio_path": str(settings.audio_studio_path) if settings.audio_studio_path else "",
+        "allowed_media_dirs": [str(p) for p in settings.allowed_media_dirs],
         "local_only": settings.local_only,
         "host": settings.host,
         "port": settings.port,

@@ -151,6 +151,22 @@ def register_core_tools(mcp: FastMCP, runtime: StudioRuntime, profile: str) -> d
         return await _run("audiostudio_get_active_document", "read", runtime.session_ops.get_active_document)
 
     @mcp.tool()
+    async def audiostudio_list_documents() -> dict[str, Any]:
+        """List all open AudioFile and Multitrack Session tabs in Audio Studio with their doc IDs (e.g. f1..fN, s1). [read, non-mutating]"""
+        return await _run("audiostudio_list_documents", "read", runtime.session_ops.list_documents)
+
+    @mcp.tool()
+    async def audiostudio_switch_document(doc_id: str) -> dict[str, Any]:
+        """Switch the active Audio Studio tab to an already-open document by ID (e.g. 'f1', 's1') or unique open filename. [browser_ui_automation, mutating]"""
+        return await _run(
+            "audiostudio_switch_document",
+            "browser_ui_automation",
+            lambda: runtime.session_ops.switch_document(doc_id),
+            arguments={"doc_id": doc_id},
+            mutating_browser=True,
+        )
+
+    @mcp.tool()
     async def audiostudio_get_editor_mode() -> dict[str, Any]:
         """Return active editor mode (waveform, multitrack, or empty). [read, non-mutating]"""
         return await _run("audiostudio_get_editor_mode", "read", runtime.session_ops.get_editor_mode)
@@ -594,13 +610,20 @@ def register_core_tools(mcp: FastMCP, runtime: StudioRuntime, profile: str) -> d
         )
 
     @mcp.tool()
-    async def multitrack_add_clip(audio_path: str, track_id: str | None = None, start_seconds: float = 0.0) -> dict[str, Any]:
-        """Insert a local audio working copy as a clip onto a multitrack timeline track. [edit_copy, mutating, multitrack]"""
+    async def multitrack_add_clip(
+        audio_path: str | None = None,
+        doc_id: str | None = None,
+        track_id: str | None = None,
+        start_seconds: float = 0.0,
+    ) -> dict[str, Any]:
+        """Insert a clip onto a multitrack track from either a local workspace/allowed-media file (audio_path) OR an already-open Audio Studio document ID/filename (doc_id, e.g. 'f1'). [edit_copy, mutating, multitrack]"""
         return await _run(
             "multitrack_add_clip",
             "edit_copy",
-            lambda: runtime.multitrack_ops.add_clip(audio_path, track_id=track_id, start_seconds=start_seconds),
-            arguments={"audio_path": audio_path, "track_id": track_id, "start_seconds": start_seconds},
+            lambda: runtime.multitrack_ops.add_clip(
+                audio_path, doc_id=doc_id, track_id=track_id, start_seconds=start_seconds
+            ),
+            arguments={"audio_path": audio_path, "doc_id": doc_id, "track_id": track_id, "start_seconds": start_seconds},
             mutating_browser=True,
         )
 
@@ -741,6 +764,8 @@ def register_core_tools(mcp: FastMCP, runtime: StudioRuntime, profile: str) -> d
     # Bind functions into workflow dispatch table
     for name, fn in [
         ("audiostudio_open_audio", audiostudio_open_audio),
+        ("audiostudio_list_documents", audiostudio_list_documents),
+        ("audiostudio_switch_document", audiostudio_switch_document),
         ("audiostudio_create_project", audiostudio_create_project),
         ("audiostudio_save_project", audiostudio_save_project),
         ("waveform_set_selection", waveform_set_selection),

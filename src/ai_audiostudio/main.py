@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from ai_audiostudio.audiostudio.command_broker import StudioRuntime
 from ai_audiostudio.mcp.server import run_http_server, run_stdio_server
@@ -19,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile", default="generic_mcp", help="Bound client permission profile")
     parser.add_argument("--install-root", default=None, help="Configured <INSTALL_ROOT> directory")
     parser.add_argument("--audio-studio-path", default=None, help="Configured <AUDIO_STUDIO_PATH> directory")
+    parser.add_argument("--media-dir", action="append", default=[], help="Additional read-only audio folder to allow (repeatable)")
     parser.add_argument("--headless", action="store_true", help="Opt-in headless Chromium mode (default is headed)")
     parser.add_argument("--enable-http", action="store_true", help="Explicitly opt into Streamable HTTP gateway on 127.0.0.1")
     parser.add_argument("--http-port", type=int, default=None)
@@ -30,6 +32,13 @@ def main(argv: list[str] | None = None) -> int:
         client_profile=args.profile,
         browser_mode="headless" if args.headless else None,
     )
+    if args.media_dir:
+        merged = list(settings.allowed_media_dirs)
+        for m in args.media_dir:
+            p = Path(m).expanduser().resolve()
+            if p not in merged:
+                merged.append(p)
+        settings.allowed_media_dirs = merged
     if args.enable_http:
         settings.http_enabled = True
     if args.http_port is not None:

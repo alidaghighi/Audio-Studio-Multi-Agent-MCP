@@ -34,6 +34,7 @@ class WorkspaceManager:
             self.settings.backups_dir,
             self.settings.temp_dir,
             self.settings.install_root,
+            *self.settings.allowed_media_dirs,
         ]
 
     @property
@@ -46,7 +47,28 @@ class WorkspaceManager:
             allowed_exts |= set(AUDIO_EXTENSIONS)
         if allow_project:
             allowed_exts |= set(PROJECT_EXTENSIONS)
-        resolved = resolve_within_roots(raw_path, self.readable_roots, must_exist=True)
+
+        candidate: str | Path = raw_path
+        raw_p = Path(raw_path)
+        if not raw_p.is_absolute():
+            for root in (self.settings.projects_dir, *self.settings.allowed_media_dirs, self.settings.exports_dir, self.settings.install_root):
+                trial = root / raw_p
+                if trial.is_file():
+                    candidate = trial
+                    break
+
+        try:
+            resolved = resolve_within_roots(candidate, self.readable_roots, must_exist=True)
+        except ToolError as err:
+            if err.code == ErrorCode.PATH_OUTSIDE_WORKSPACE:
+                raise ToolError(
+                    ErrorCode.PATH_OUTSIDE_WORKSPACE,
+                    f"{err.message} Allow an external audio folder with: "
+                    "ai-audiostudio allow-dir <folder> (or set AUDIO_STUDIO_MEDIA_DIRS), "
+                    "or pass doc_id for an already-open Audio Studio document.",
+                    details=err.details,
+                ) from err
+            raise
         if not resolved.is_file():
             raise ToolError(ErrorCode.INVALID_ARGUMENT, f"Expected a file, got directory: {resolved.name}")
         validate_extension(resolved, frozenset(allowed_exts))
@@ -108,29 +130,40 @@ class WorkspaceManager:
             "exports": [self.settings.exports_dir],
             "backups": [self.settings.backups_dir],
             "temp": [self.settings.temp_dir],
+            "media": list(self.settings.allowed_media_dirs),
             "all": [
                 self.settings.projects_dir,
                 self.settings.exports_dir,
                 self.settings.backups_dir,
+                *self.settings.allowed_media_dirs,
             ],
         }
         dirs = mapping.get(subdir)
         if dirs is None:
             raise ToolError(
                 ErrorCode.INVALID_ARGUMENT,
-                f"Unknown workspace subdirectory '{subdir}'. Use: projects, exports, backups, temp, or all.",
+                f"Unknown workspace subdirectory '{subdir}'. Use: projects, exports, backups, temp, media, or all.",
             )
         entries: list[dict[str, Any]] = []
         for root in dirs:
             if not root.is_dir():
                 continue
+            is_external = root in self.settings.allowed_media_dirs
             for path in sorted(root.rglob("*")):
                 if not path.is_file():
                     continue
+                if is_external and path.suffix.lower() not in ALLOWED_WORKSPACE_EXTENSIONS:
+                    continue
                 stat = path.stat()
+                rel = (
+                    str(path)
+                    if is_external
+                    else path.relative_to(self.settings.install_root).as_posix()
+                )
                 entries.append({
-                    "workspace": root.name,
-                    "relative_path": path.relative_to(self.settings.install_root).as_posix(),
+                    "workspace": f"media:{root.name}" if is_external else root.name,
+                    "relative_path": rel,
+                    "path": str(path),
                     "name": path.name,
                     "extension": path.suffix.lower(),
                     "size_bytes": stat.st_size,

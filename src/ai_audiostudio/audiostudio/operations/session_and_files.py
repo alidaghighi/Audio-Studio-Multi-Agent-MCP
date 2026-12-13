@@ -158,6 +158,58 @@ class SessionAndFileOps:
             }"""
         )
 
+    async def list_documents(self) -> dict[str, Any]:
+        return await self.browser.eval_internal(
+            """() => {
+                const as = window.as;
+                const activeId = as?.active?.id || null;
+                const docs = (as?.documents || []).map(d => ({
+                    id: d.id,
+                    kind: d.kind,
+                    editor_mode: d.kind === 'session' ? 'multitrack' : 'waveform',
+                    name: d.name,
+                    active: d.id === activeId,
+                    sampleRate: d.sampleRate ?? null,
+                    channelCount: d.channelCount ?? null,
+                    duration: d.duration ?? null,
+                    dirty: Boolean(d.dirty),
+                }));
+                return {
+                    count: docs.length,
+                    active_id: activeId,
+                    documents: docs,
+                };
+            }"""
+        )
+
+    async def switch_document(self, doc_id: str) -> dict[str, Any]:
+        if not doc_id or not doc_id.strip():
+            raise ToolError(ErrorCode.INVALID_ARGUMENT, "doc_id must be a non-empty document ID or open filename.")
+        res = await self.browser.eval_internal(
+            """(query) => {
+                const as = window.as;
+                const docs = as?.documents || [];
+                let target = docs.find(d => d.id === query);
+                if (!target) {
+                    const byName = docs.filter(d => d.name === query);
+                    if (byName.length === 1) target = byName[0];
+                    else if (byName.length > 1) return { error: 'AMBIGUOUS_NAME', matches: byName.map(d => d.id) };
+                }
+                if (!target) return { error: 'DOCUMENT_NOT_FOUND', available: docs.map(d => ({ id: d.id, name: d.name, kind: d.kind })) };
+                as.activate(target);
+                return { ok: true, id: target.id, name: target.name, kind: target.kind };
+            }""",
+            doc_id.strip(),
+        )
+        if res.get("error"):
+            raise ToolError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"Cannot switch to document '{doc_id}': {res['error']}",
+                details=res,
+            )
+        await self.browser.pace()
+        return await self.get_active_document()
+
     async def get_editor_mode(self) -> dict[str, Any]:
         return await self.browser.eval_internal(
             """() => {

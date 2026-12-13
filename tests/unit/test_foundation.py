@@ -262,3 +262,35 @@ def test_protocol_and_capability_matrix() -> None:
     with pytest.raises(ToolError) as exc:
         matrix.require_supported("waveform_split")
     assert exc.value.code == ErrorCode.UNSUPPORTED_OPERATION
+
+
+@pytest.mark.unit
+def test_allowed_media_dirs_read_only_and_relative_lookup(tmp_path: Path) -> None:
+    install_root = tmp_path / "Install Root"
+    ext_media = tmp_path / "External Audio Test"
+    ext_media.mkdir(parents=True)
+    mp3 = ext_media / "intro_music.mp3"
+    mp3.write_bytes(b"ID3-fake-mp3-data")
+
+    settings = AppSettings(install_root=install_root, allowed_media_dirs=[ext_media])
+    ws = WorkspaceManager(settings)
+
+    # 1. Both absolute path and bare relative filename resolve cleanly from allowed_media_dirs
+    assert ws.resolve_input_file(mp3, allow_audio=True, allow_project=False) == mp3.resolve()
+    assert ws.resolve_input_file("intro_music.mp3", allow_audio=True, allow_project=False) == mp3.resolve()
+
+    # 2. External media dirs appear in list_files(subdir="media")
+    listed = ws.list_files("media")
+    assert any(item["name"] == "intro_music.mp3" for item in listed)
+
+    # 3. External media dirs stay strictly read-only (exports cannot overwrite inside them)
+    with pytest.raises(ToolError) as exc:
+        ws.resolve_output_path(ext_media / "out.wav", default_dir=settings.exports_dir, default_name="out.wav")
+    assert exc.value.code == ErrorCode.PATH_OUTSIDE_WORKSPACE
+
+    # 4. Path traversal out of allowed_media_dirs is still blocked
+    secret = tmp_path / "outside.wav"
+    secret.write_bytes(b"RIFF")
+    with pytest.raises(ToolError) as exc2:
+        ws.resolve_input_file(secret)
+    assert exc2.value.code == ErrorCode.PATH_OUTSIDE_WORKSPACE

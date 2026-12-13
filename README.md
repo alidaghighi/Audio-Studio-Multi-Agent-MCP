@@ -86,12 +86,12 @@ flowchart LR
 
 ## Capabilities at a Glance
 
-The MCP server exposes **123 typed, allowlisted tools** (covering **100% of the 98 empirically audited Audio Studio capabilities** in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination), **6 `audiostudio://` resources**, and **3 guided workflow prompts**:
+The MCP server exposes **125 typed, allowlisted tools** (covering **100% of the 100 empirically audited Audio Studio capabilities** in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination), **6 `audiostudio://` resources**, and **3 guided workflow prompts**:
 
 | Category | Highlights |
 | :--- | :--- |
-| **Session & Live Viewing** | Launch/attach headed Chromium (default) or opt-in headless, live action pacing, human pause/resume, upstream integrity & live UI drift verification |
-| **Files & Projects** | Source-protected working copies, timestamped backups, SHA-256 verification, Audio Studio project create/open/save |
+| **Session & Live Viewing** | Launch/attach headed Chromium (default) or opt-in headless, list & switch open tabs (`f1`–`fN`, `s1`), live action pacing, human pause/resume, upstream integrity & live UI drift verification |
+| **Files & Projects** | Source-protected working copies, read-only external audio folders (`ai-audiostudio allow-dir`), timestamped backups, SHA-256 verification, Audio Studio project create/open/save |
 | **Waveform Editing** | Gain/amplify, normalize, fade in/out, trim, cut/copy/paste, insert silence, reverse, invert, selection & undo/redo |
 | **Multitrack Mixing** | Podcast/music/empty sessions, add/remove tracks, clip placement & editing, track volume/pan/mute/solo, mixdown rendering |
 | **DSP Effects & Restoration** | Parametric EQ, compressor, limiter, reverb, delay, pitch/time, noise reduction, de-esser, high/low-pass filters, effects rack |
@@ -151,7 +151,7 @@ Two console scripts are installed with the package:
 
 | Command | Description |
 | :--- | :--- |
-| `ai-audiostudio` | Management CLI: `setup` / `install`, `discover`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall` |
+| `ai-audiostudio` | Management CLI: `setup` / `install`, `allow-dir`, `discover`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall` |
 | `ai-audiostudio-mcp` | MCP server (`--transport stdio` default; optional `--transport streamable-http --enable-http` bound to `127.0.0.1` with Bearer auth + `Host`/`Origin` validation) |
 
 Thin cross-platform wrappers are also provided in `scripts/windows/*.ps1` and `scripts/unix/*.sh`.

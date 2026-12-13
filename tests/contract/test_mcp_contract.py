@@ -240,3 +240,28 @@ def test_missing_audio_studio_path_returns_configuration_required_and_resolves_p
     assert rc == 0
     captured = capsys.readouterr()
     assert "AUDIO_STUDIO_PATH" in captured.err
+
+    # 4. ai-audiostudio allow-dir adds, lists, and removes external media directories cleanly
+    ext_dir = tmp_path / "User Podcast Folder"
+    ext_dir.mkdir()
+    assert cli_main(["allow-dir", str(ext_dir), "--install-root", str(empty_root)]) == 0
+    assert cli_main(["allow-dir", "--list", "--install-root", str(empty_root)]) == 0
+    out_list = capsys.readouterr().out
+    assert "User Podcast Folder" in out_list
+    assert cli_main(["allow-dir", str(ext_dir), "--remove", "--install-root", str(empty_root)]) == 0
+
+
+@pytest.mark.contract
+async def test_document_listing_switching_and_doc_id_clip_schema(tmp_path: Path) -> None:
+    settings = AppSettings(install_root=tmp_path / "Doc Tools Space")
+    runtime = StudioRuntime(settings, stderr_only_logs=True)
+    try:
+        mcp = build_mcp_server(runtime, client_profile="python_agent")
+        tools = {t.name: t for t in await mcp.list_tools()}
+        assert "audiostudio_list_documents" in tools
+        assert "audiostudio_switch_document" in tools
+        add_clip_props = tools["multitrack_add_clip"].inputSchema.get("properties", {})
+        assert "audio_path" in add_clip_props
+        assert "doc_id" in add_clip_props
+    finally:
+        await runtime.shutdown()

@@ -226,41 +226,71 @@ class MultitrackOps:
             raise ToolError(ErrorCode.INVALID_ARGUMENT, f"Set track output failed: {res['error']}")
         return await self.get_tracks()
 
-    async def add_clip(self, audio_path: str, *, track_id: str | None = None, start_seconds: float = 0.0) -> dict[str, Any]:
+    async def add_clip(
+        self,
+        audio_path: str | None = None,
+        *,
+        doc_id: str | None = None,
+        track_id: str | None = None,
+        start_seconds: float = 0.0,
+    ) -> dict[str, Any]:
+        if not audio_path and not doc_id:
+            raise ToolError(
+                ErrorCode.INVALID_ARGUMENT,
+                "Provide either 'audio_path' (local workspace/media file) or 'doc_id' (already-open Audio Studio document ID like 'f1').",
+            )
         sess = await self._require_session()
-        src = self.workspace.resolve_input_file(audio_path, allow_audio=True, allow_project=False)
-        working, src_hash = self.workspace.create_working_copy(src)
-
-        # Open audio via file bridge, then insert into active session via window.as.multitrack.insertDocs
         sess_id = sess["id"]
         sr = sess["sampleRate"]
         start_frame = max(0, int(round(start_seconds * sr)))
 
-        opened = await self.file_bridge.open_local_files([working], expect_kind="audio")
-        doc_id = opened["id"]
+        input_hashes: dict[str, str] = {}
+        resolved_doc_id: str
+        if doc_id:
+            resolved_doc_id = doc_id.strip()
+        else:
+            assert audio_path is not None
+            src = self.workspace.resolve_input_file(audio_path, allow_audio=True, allow_project=False)
+            working, src_hash = self.workspace.create_working_copy(src)
+            input_hashes[src.name] = src_hash
+            opened = await self.file_bridge.open_local_files([working], expect_kind="audio")
+            resolved_doc_id = opened["id"]
 
         res = await self.browser.eval_internal(
             """async ({ sessId, docId, trackId, at }) => {
                 const as = window.as;
                 const session = as.documents.find(d => d.id === sessId);
-                const audioDoc = as.documents.find(d => d.id === docId);
-                if (!session || !audioDoc) return { error: 'DOCUMENT_NOT_FOUND' };
+                let audioDoc = as.documents.find(d => d.id === docId && d.kind === 'audio');
+                if (!audioDoc) {
+                    const byName = as.documents.filter(d => d.name === docId && d.kind === 'audio');
+                    if (byName.length === 1) audioDoc = byName[0];
+                }
+                if (!session) return { error: 'SESSION_NOT_FOUND' };
+                if (!audioDoc) {
+                    return {
+                        error: 'AUDIO_DOCUMENT_NOT_FOUND',
+                        available: as.documents.filter(d => d.kind === 'audio').map(d => ({ id: d.id, name: d.name })),
+                    };
+                }
                 as.activate(session);
                 if (trackId) session.selectTrack(trackId);
                 session.setCursor(at);
                 await as.multitrack.insertDocs(session, [audioDoc], { at });
-                return { ok: true, clipCount: session.state.clips.length };
+                return { ok: true, docId: audioDoc.id, clipCount: session.state.clips.length };
             }""",
-            {"sessId": sess_id, "docId": doc_id, "trackId": track_id, "at": start_frame},
+            {"sessId": sess_id, "docId": resolved_doc_id, "trackId": track_id, "at": start_frame},
         )
         if res.get("error"):
-            raise ToolError(ErrorCode.OPERATION_FAILED, f"Failed inserting clip: {res['error']}")
+            raise ToolError(ErrorCode.OPERATION_FAILED, f"Failed inserting clip: {res['error']}", details=res)
         clips = await self.get_clips()
-        return {
+        out: dict[str, Any] = {
             "added": True,
+            "source_doc_id": res.get("docId", resolved_doc_id),
             **clips,
-            "_input_hashes": {src.name: src_hash},
         }
+        if input_hashes:
+            out["_input_hashes"] = input_hashes
+        return out
 
     async def move_clip(self, clip_id: str, *, start_seconds: float | None = None, track_id: str | None = None) -> dict[str, Any]:
         sess = await self._require_session()

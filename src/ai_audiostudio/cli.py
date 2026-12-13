@@ -461,6 +461,39 @@ def _cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_allow_dir(args: argparse.Namespace) -> int:
+    """Add, remove, or list read-only external audio folders allowed for MCP input tools."""
+    settings = load_settings(install_root=args.install_root)
+    if args.list or not args.directory:
+        print(json.dumps({"allowed_media_dirs": [str(p) for p in settings.allowed_media_dirs]}, indent=2))
+        return 0
+
+    target = Path(args.directory.strip().strip('"').strip("'")).expanduser().resolve()
+    current = list(settings.allowed_media_dirs)
+    if args.remove:
+        updated = [p for p in current if p != target]
+    else:
+        if not target.is_dir():
+            print(f"ERROR: Directory does not exist: {target}", file=sys.stderr)
+            return 2
+        updated = current if target in current else [*current, target]
+
+    settings.allowed_media_dirs = updated
+    write_local_settings(settings, also_update_user_default=True)
+    print(
+        json.dumps(
+            {
+                "action": "removed" if args.remove else "added",
+                "directory": str(target),
+                "allowed_media_dirs": [str(p) for p in settings.allowed_media_dirs],
+                "note": "Reload/restart your MCP client if it is already running to pick up the updated media folder allowlist.",
+            },
+            indent=2,
+        )
+    )
+    return 0
+
+
 def _cmd_uninstall(args: argparse.Namespace) -> int:
     """Remove local runtime caches/venv while strictly preserving user audio, projects, exports, backups, and external Audio Studio."""
     settings = load_settings(install_root=args.install_root)
@@ -565,6 +598,13 @@ def main(argv: list[str] | None = None) -> int:
     p_upd.add_argument("--install-root", default=None)
     p_upd.add_argument("--audio-studio-path", default=None)
     p_upd.set_defaults(func=_cmd_update)
+
+    p_allow = sub.add_parser("allow-dir", help="Add, remove, or list external read-only audio folders allowed by MCP")
+    p_allow.add_argument("directory", nargs="?", default=None, help="Directory containing your audio files (e.g. podcast project folder)")
+    p_allow.add_argument("--install-root", default=None)
+    p_allow.add_argument("--remove", action="store_true", help="Remove the directory from allowed_media_dirs")
+    p_allow.add_argument("--list", action="store_true", help="List currently allowed external media directories")
+    p_allow.set_defaults(func=_cmd_allow_dir)
 
     p_un = sub.add_parser("uninstall", help="Clean browser-profile/temp/logs while preserving all user audio and projects")
     p_un.add_argument("--install-root", default=None)
