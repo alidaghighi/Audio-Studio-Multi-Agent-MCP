@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ai-audiostudio-mcp"
-version = "0.1.1"
+version = "0.1.2"
 description = "Cross-platform, local-first, multi-agent MCP server for unmodified HeyPuter Audio Studio with live headed Chromium editing and independent audio QA."
 readme = "README.md"
 license = { text = "MIT" }
