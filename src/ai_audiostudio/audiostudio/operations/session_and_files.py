@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import platform
+import uuid
 from pathlib import Path
 from typing import Any
 
 from ai_audiostudio import __version__
+from ai_audiostudio.audio.audition_export import convert_session_to_audition, sanitize_stem
 from ai_audiostudio.audiostudio.capabilities import CapabilityMatrix
 from ai_audiostudio.audiostudio.drift_detector import check_upstream_drift
 from ai_audiostudio.audiostudio.integrity import verify_upstream_integrity
@@ -18,6 +20,7 @@ from ai_audiostudio.bridge.protocol import BrowserMode, ErrorCode, ToolError
 from ai_audiostudio.coordinator.locks import SessionLockManager
 from ai_audiostudio.files.backups import BackupManager
 from ai_audiostudio.files.hashing import sha256_file
+from ai_audiostudio.files.validation import resolve_within_roots
 from ai_audiostudio.files.workspace import WorkspaceManager
 from ai_audiostudio.settings import AppSettings
 
@@ -443,3 +446,89 @@ class SessionAndFileOps:
         if res.get("error"):
             raise ToolError(ErrorCode.INVALID_ARGUMENT, "Open an audio file in Waveform mode before setting metadata.")
         return res
+
+    async def export_audition_session(
+        self,
+        *,
+        input_path: str | None = None,
+        output_dir: str | None = None,
+        session_name: str | None = None,
+        media_dir: str | None = None,
+        make_zip: bool = True,
+        make_fcp7: bool = True,
+        make_csv: bool = True,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Convert an active live Audio Studio multitrack session or a saved .zip/.asesx into a portable Adobe Audition (.sesx v1.9) package."""
+        temp_zip: Path | None = None
+        exported_from_live = False
+
+        if input_path is None or not input_path.strip():
+            doc = await self.get_active_document()
+            if not doc.get("active") or doc.get("kind") != "session":
+                raise ToolError(
+                    ErrorCode.INVALID_ARGUMENT,
+                    "No input_path provided and active Audio Studio document is not a Multitrack Session. "
+                    "Pass input_path to an existing .zip/.asesx session, or switch to a Multitrack Session first.",
+                )
+            live_stem = sanitize_stem(Path(str(doc["name"])).stem)
+            staging_dir = self.settings.temp_dir / "audition_staging"
+            staging_dir.mkdir(parents=True, exist_ok=True)
+            temp_zip = staging_dir / f"{live_stem}_{uuid.uuid4().hex[:8]}.zip"
+            await self.save_project(output_path=str(temp_zip), overwrite=True)
+            resolved_input = temp_zip
+            default_stem = sanitize_stem(session_name) if session_name else live_stem
+            exported_from_live = True
+        else:
+            raw_in = Path(input_path.strip().strip('"').strip("'"))
+            candidate: str | Path = raw_in
+            if not raw_in.is_absolute():
+                for root in (
+                    self.settings.projects_dir,
+                    self.settings.exports_dir,
+                    *self.settings.allowed_media_dirs,
+                    self.settings.install_root,
+                ):
+                    trial = root / raw_in
+                    if trial.exists():
+                        candidate = trial
+                        break
+            resolved_input = resolve_within_roots(candidate, self.workspace.readable_roots, must_exist=True)
+            default_stem = sanitize_stem(session_name) if session_name else sanitize_stem(resolved_input.stem)
+
+        resolved_media_dir: Path | None = None
+        if media_dir and media_dir.strip():
+            raw_md = Path(media_dir.strip().strip('"').strip("'"))
+            resolved_media_dir = resolve_within_roots(raw_md, self.workspace.readable_roots, must_exist=True)
+
+        if output_dir and output_dir.strip():
+            raw_out = Path(output_dir.strip().strip('"').strip("'"))
+            target_out = raw_out if raw_out.is_absolute() else (self.settings.exports_dir / raw_out)
+            resolved_out = resolve_within_roots(target_out, self.workspace.writable_export_roots, must_exist=False)
+        else:
+            resolved_out = resolve_within_roots(
+                self.settings.exports_dir / f"{default_stem}_Adobe_Audition",
+                self.workspace.writable_export_roots,
+                must_exist=False,
+            )
+
+        try:
+            res = convert_session_to_audition(
+                resolved_input,
+                output_dir=resolved_out,
+                session_name=session_name or default_stem,
+                media_dir=resolved_media_dir,
+                allowed_media_roots=self.workspace.readable_roots,
+                make_zip=make_zip,
+                make_fcp7=make_fcp7,
+                make_csv=make_csv,
+                overwrite=overwrite,
+            )
+            res["exported_from_live_session"] = exported_from_live
+            return res
+        finally:
+            if temp_zip and temp_zip.is_file():
+                try:
+                    temp_zip.unlink()
+                except Exception:
+                    pass

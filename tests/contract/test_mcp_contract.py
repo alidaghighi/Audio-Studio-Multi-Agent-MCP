@@ -260,8 +260,11 @@ async def test_document_listing_switching_and_doc_id_clip_schema(tmp_path: Path)
         tools = {t.name: t for t in await mcp.list_tools()}
         assert "audiostudio_list_documents" in tools
         assert "audiostudio_switch_document" in tools
+        assert "export_audition_session" in tools
         add_clip_props = tools["multitrack_add_clip"].inputSchema.get("properties", {})
         assert "audio_path" in add_clip_props
         assert "doc_id" in add_clip_props
+        aud_props = tools["export_audition_session"].inputSchema.get("properties", {})
+        assert {"input_path", "output_dir", "session_name", "make_zip", "make_fcp7", "make_csv"}.issubset(aud_props)
     finally:
         await runtime.shutdown()

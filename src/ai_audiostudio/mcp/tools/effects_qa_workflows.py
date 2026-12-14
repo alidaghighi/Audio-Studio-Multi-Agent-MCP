@@ -549,6 +549,46 @@ def register_extended_tools(
         )
 
     @mcp.tool()
+    async def export_audition_session(
+        input_path: str | None = None,
+        output_dir: str | None = None,
+        session_name: str | None = None,
+        media_dir: str | None = None,
+        make_zip: bool = True,
+        make_fcp7: bool = True,
+        make_csv: bool = True,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        """Export an active Audio Studio multitrack session (or saved .zip/.asesx file) into a portable Adobe Audition (.sesx v1.9) package with Imported Files, backup FCP7 XML for Premiere Pro, Markers CSV, and .zip archive. [export, external_audio_engine]"""
+        return await _run(
+            "export_audition_session",
+            "export",
+            lambda: runtime.session_ops.export_audition_session(
+                input_path=input_path,
+                output_dir=output_dir,
+                session_name=session_name,
+                media_dir=media_dir,
+                make_zip=make_zip,
+                make_fcp7=make_fcp7,
+                make_csv=make_csv,
+                overwrite=overwrite,
+            ),
+            arguments={
+                "input_path": input_path,
+                "output_dir": output_dir,
+                "session_name": session_name,
+                "media_dir": media_dir,
+                "make_zip": make_zip,
+                "make_fcp7": make_fcp7,
+                "make_csv": make_csv,
+                "overwrite": overwrite,
+            },
+            mutating_browser=(input_path is None or not input_path.strip()),
+            destructive=overwrite,
+            route_override="external_audio_engine",
+        )
+
+    @mcp.tool()
     async def export_stems(
         include_master: bool = True,
         track_names: list[str] | None = None,

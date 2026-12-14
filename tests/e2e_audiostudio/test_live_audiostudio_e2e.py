@@ -127,6 +127,15 @@ async def test_live_headed_waveform_multitrack_and_crash_recovery_e2e(tmp_path: 
         assert vol_res["ok"] is True
         assert abs(vol_res["volume"] - (-3.0)) < 0.01
 
+        # Export the live multitrack session directly to a portable Adobe Audition (.sesx v1.9) + FCP7 XML + ZIP package
+        aud_res = await runtime.session_ops.export_audition_session(session_name="E2E_Audition_Export")
+        assert aud_res["exported_from_live_session"] is True
+        assert aud_res["sesx_xml_valid"] is True
+        assert aud_res["tracks"] >= 2
+        assert aud_res["clips"] >= 1
+        assert Path(aud_res["sesx_path"]).is_file()
+        assert Path(aud_res["zip_path"]).is_file()
+
         mix_wav = settings.exports_dir / "multitrack_mixdown.wav"
         mix_res = await runtime.multitrack_ops.render_mix(scope="all", export_path=str(mix_wav), format_id="wav")
         assert mix_res["rendered_to_waveform"] is True

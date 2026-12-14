@@ -24,7 +24,8 @@ Use the `audio-studio` MCP server tools to perform all audio edits cleanly and v
    - Restoration & FX: `restoration_noise_reduction`, `restoration_de_ess`, `fx_apply_compressor`, `fx_apply_parametric_eq`, `fx_apply_limiter`, etc.
    - If the user wants to tweak something manually in the live browser window, call `audiostudio_pause_for_user`, wait for them, and resume with `audiostudio_resume_after_user`.
 5. **Export & independently QA-validate:**
-   - Export via `export_wav`, `export_flac`, `export_mp3`, or `multitrack_render_mix`.
+   - Export audio via `export_wav`, `export_flac`, `export_mp3`, or `multitrack_render_mix`.
+   - To hand off a multitrack session to **Adobe Audition (`.sesx` v1.9)** or **Adobe Premiere Pro (FCP7 XML)**, call `export_audition_session` directly (omit `input_path` to export the currently open multitrack session in one step, or pass a saved `.zip`/`.asesx` path).
    - Always validate exported audio independently via `qa_generate_report` (verifying decode integrity, sample rate, channels, peak/true peak, LUFS, and clipping).
    - Report exact input/output SHA-256 hashes and QA metrics.
 6. **Respect honest boundaries:**

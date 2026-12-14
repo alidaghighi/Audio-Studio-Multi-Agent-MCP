@@ -32,7 +32,7 @@ AI assistants can reason about audio workflows, loudness targets, and multitrack
 
 > *"Inspect `interview.wav`, launch Audio Studio in headed mode, apply noise reduction and de-essing, normalize to `-16 LUFS`, export a mastered WAV, and give me an independent EBU R128 loudness and clipping report."*
 
-> *"Create a podcast multitrack session, place `host.wav` on Track 1 and `intro_music.wav` on Track 2 at `-12 dB`, render the mixdown, and verify the exported file decodes cleanly."*
+> *"Create a podcast multitrack session, place `host.wav` on Track 1 and `intro_music.wav` on Track 2 at `-12 dB`, render the mixdown, and export a portable Adobe Audition `.sesx` + Premiere Pro XML package."*
 
 > *"Pause agent control after noise reduction so I can audition and tweak the fade manually in the Audio Studio window, then resume and export."*
 
@@ -86,7 +86,7 @@ flowchart LR
 
 ## Capabilities at a Glance
 
-The MCP server exposes **125 typed, allowlisted tools** (covering **100% of the 100 empirically audited Audio Studio capabilities** in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination), **6 `audiostudio://` resources**, and **3 guided workflow prompts**:
+The MCP server exposes **126 typed, allowlisted tools** (covering **100% of the 101 empirically audited Audio Studio capabilities** in [`config/audio_studio_capabilities.json`](config/audio_studio_capabilities.json) plus independent QA, backup, and multi-agent coordination), **6 `audiostudio://` resources**, and **3 guided workflow prompts**:
 
 | Category | Highlights |
 | :--- | :--- |
@@ -96,7 +96,7 @@ The MCP server exposes **125 typed, allowlisted tools** (covering **100% of the 
 | **Multitrack Mixing** | Podcast/music/empty sessions, add/remove tracks, clip placement & editing, track volume/pan/mute/solo, mixdown rendering |
 | **DSP Effects & Restoration** | Parametric EQ, compressor, limiter, reverb, delay, pitch/time, noise reduction, de-esser, high/low-pass filters, effects rack |
 | **Transport & Markers** | Play/pause/stop/seek, loop control, cue markers & regions |
-| **Export & Independent QA** | Native WAV, FLAC, and CBR MP3 exports verified independently via `ffprobe`, EBU R128 (`LUFS` / `LRA` / true peak), clipping, silence, and mono/phase checks |
+| **Export & Independent QA** | Native WAV, FLAC, and CBR MP3 exports verified independently via `ffprobe`, EBU R128 (`LUFS` / `LRA` / true peak), clipping, silence, and mono/phase checks; portable **Adobe Audition (`.sesx` v1.9) + Premiere Pro FCP7 XML + Markers CSV** multitrack export (`export_audition_session`) |
 | **Multi-Agent Orchestration** | Exclusive per-session write lock with heartbeat & stale-lock recovery, parallel read-only QA, structured handoff manifests, workflow templates |
 
 > **Honest Capability Boundaries:** Confirmed gaps in the pinned Audio Studio commit (`waveform_split`, Ogg Vorbis, and VBR MP3 native export) return `UNSUPPORTED_OPERATION` cleanly—never fake stubs and never silent FFmpeg substitution. Explicit external FFmpeg processing is available only when requested via `external_audio_process`.
@@ -151,7 +151,7 @@ Two console scripts are installed with the package:
 
 | Command | Description |
 | :--- | :--- |
-| `ai-audiostudio` | Management CLI: `setup` / `install`, `allow-dir`, `discover`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall` |
+| `ai-audiostudio` | Management CLI: `setup` / `install`, `allow-dir`, `export-audition`, `discover`, `start`, `stop`, `diagnose`, `check-drift`, `configure-client`, `update`, `uninstall` |
 | `ai-audiostudio-mcp` | MCP server (`--transport stdio` default; optional `--transport streamable-http --enable-http` bound to `127.0.0.1` with Bearer auth + `Host`/`Origin` validation) |
 
 Thin cross-platform wrappers are also provided in `scripts/windows/*.ps1` and `scripts/unix/*.sh`.

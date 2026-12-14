@@ -104,3 +104,94 @@ def test_external_audio_process_gain_and_provenance(tmp_path: Path) -> None:
     assert res["input_sha256"] != res["output_sha256"]
     out_peak = res["output_inspection"]["peak_dbfs"]
     assert out_peak is not None and abs(out_peak - (-6.0)) < 0.2
+
+
+@pytest.mark.unit
+def test_audition_export_zip_and_asesx_conversion_and_traversal_blocked(tmp_path: Path) -> None:
+    import json
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    from ai_audiostudio.audio.audition_export import convert_session_to_audition
+    from ai_audiostudio.bridge.protocol import ErrorCode, ToolError
+
+    # Create a synthetic Audio Studio session .zip archive
+    media_src = _write_sine_wav(tmp_path / "voice.wav", peak_dbfs=-12.0, duration_s=1.0)
+    session_doc = {
+        "format": "audio-studio-session",
+        "version": 1,
+        "session": {
+            "name": "Podcast Ep1",
+            "sampleRate": 48000,
+            "tracks": [
+                {"id": "t1", "name": "Host", "volume": -3.0, "pan": -25.0, "mute": False, "solo": True},
+            ],
+            "clips": [
+                {
+                    "id": "c1",
+                    "trackId": "t1",
+                    "sourceId": "s1",
+                    "name": "Host Take 1",
+                    "start": 24000,
+                    "offset": 0,
+                    "length": 48000,
+                    "gain": 1.5,
+                    "mute": False,
+                    "fadeIn": {"length": 4800},
+                    "fadeOut": {"length": 2400},
+                }
+            ],
+            "markers": [
+                {"id": "m1", "name": "Intro Cue", "start": 24000, "duration": 0},
+            ],
+        },
+        "sources": [
+            {"id": "s1", "file": "audio/voice.wav", "sampleRate": 48000, "channels": 2, "frames": 48000},
+        ],
+    }
+
+    zip_in = tmp_path / "Podcast_Ep1.zip"
+    with zipfile.ZipFile(zip_in, "w") as zf:
+        zf.writestr("Podcast_Ep1.asesx", json.dumps(session_doc))
+        zf.write(media_src, "audio/voice.wav")
+
+    out_dir = tmp_path / "exports" / "Podcast_Ep1_Adobe_Audition"
+    res = convert_session_to_audition(zip_in, output_dir=out_dir)
+
+    assert res["execution_route"] == "external_audio_engine"
+    assert res["sesx_xml_valid"] is True
+    assert res["fcp7_xml_valid"] is True
+    assert res["tracks"] == 1
+    assert res["clips"] == 1
+    assert res["media_files"] == 1
+    assert res["markers"] == 1
+    assert Path(res["sesx_path"]).is_file()
+    assert Path(res["fcp7_xml_path"]).is_file()
+    assert Path(res["markers_csv_path"]).is_file()
+    assert Path(res["zip_path"]).is_file()
+    assert (out_dir / "Imported Files" / "voice.wav").is_file()
+
+    # Validate XML structure directly
+    sesx_root = ET.fromstring(Path(res["sesx_path"]).read_bytes())
+    assert sesx_root.tag == "sesx"
+    assert sesx_root.attrib["version"] == "1.9"
+    assert sesx_root.find(".//audioClip") is not None
+    assert sesx_root.find(".//fadeIn") is not None
+    assert sesx_root.find(".//fadeOut") is not None
+
+    # Security check: standalone .asesx referencing an absolute file outside allowed_media_roots is blocked!
+    outside_secret = _write_sine_wav(tmp_path / "outside_secret.wav", duration_s=0.2)
+    allowed_ws = tmp_path / "allowed_ws"
+    allowed_ws.mkdir()
+    bad_asesx = allowed_ws / "evil.asesx"
+    bad_doc = json.loads(json.dumps(session_doc))
+    bad_doc["sources"][0]["file"] = str(outside_secret)
+    bad_asesx.write_text(json.dumps(bad_doc), encoding="utf-8")
+
+    with pytest.raises(ToolError) as exc:
+        convert_session_to_audition(
+            bad_asesx,
+            output_dir=allowed_ws / "out",
+            allowed_media_roots=[allowed_ws],
+        )
+    assert exc.value.code == ErrorCode.PATH_OUTSIDE_WORKSPACE

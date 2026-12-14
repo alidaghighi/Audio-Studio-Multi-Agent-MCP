@@ -1317,6 +1317,17 @@
       "live_tested_headed": false
     },
     {
+      "tool": "export_audition_session",
+      "category": "export",
+      "execution_route": "external_audio_engine",
+      "supported": true,
+      "scope": ["multitrack"],
+      "sync_mode": "async",
+      "contract": "Convert an active live Audio Studio multitrack session (auto-saved) or saved .zip/.asesx archive into a portable Adobe Audition (.sesx v1.9) package with Imported Files, backup FCP7 XML (Premiere Pro), Markers CSV, and portable .zip",
+      "verification": "Validates .sesx and FCP7 XML via xml.etree.ElementTree.fromstring and records SHA-256 checksums",
+      "live_tested_headed": true
+    },
+    {
       "tool": "export_get_presets",
       "category": "export",
       "execution_route": "audio_studio_native_api",

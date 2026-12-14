@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ai_audiostudio import __version__
+from ai_audiostudio.audio.audition_export import convert_session_to_audition
 from ai_audiostudio.audiostudio.capabilities import CapabilityMatrix
 from ai_audiostudio.audiostudio.command_broker import StudioRuntime
 from ai_audiostudio.audiostudio.discovery import (
@@ -494,6 +495,26 @@ def _cmd_allow_dir(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_export_audition(args: argparse.Namespace) -> int:
+    """Convert an Audio Studio multitrack session (.zip, .asesx, or folder) into an Adobe Audition .sesx package."""
+    inp = Path(args.input_path.strip().strip('"').strip("'")).expanduser().resolve()
+    out_dir = Path(args.output_dir.strip().strip('"').strip("'")).expanduser().resolve() if args.output_dir else None
+    media_dir = Path(args.media_dir.strip().strip('"').strip("'")).expanduser().resolve() if args.media_dir else None
+    res = convert_session_to_audition(
+        inp,
+        output_dir=out_dir,
+        session_name=args.name,
+        media_dir=media_dir,
+        make_zip=not args.no_zip,
+        make_fcp7=not args.no_fcp7,
+        make_csv=not args.no_csv,
+        overwrite=args.overwrite,
+    )
+    clean_res = {k: v for k, v in res.items() if not k.startswith("_")}
+    print(json.dumps(clean_res, indent=2))
+    return 0
+
+
 def _cmd_uninstall(args: argparse.Namespace) -> int:
     """Remove local runtime caches/venv while strictly preserving user audio, projects, exports, backups, and external Audio Studio."""
     settings = load_settings(install_root=args.install_root)
@@ -605,6 +626,20 @@ def main(argv: list[str] | None = None) -> int:
     p_allow.add_argument("--remove", action="store_true", help="Remove the directory from allowed_media_dirs")
     p_allow.add_argument("--list", action="store_true", help="List currently allowed external media directories")
     p_allow.set_defaults(func=_cmd_allow_dir)
+
+    p_aud = sub.add_parser(
+        "export-audition",
+        help="Convert an Audio Studio multitrack session (.zip/.asesx) to a portable Adobe Audition (.sesx v1.9) package",
+    )
+    p_aud.add_argument("input_path", help="Path to Audio Studio .zip archive, .asesx file, or extracted session folder")
+    p_aud.add_argument("-o", "--output-dir", default=None, help="Output folder (defaults to <input>_Adobe_Audition)")
+    p_aud.add_argument("--name", default=None, help="Custom base filename for .sesx, FCP7 XML, and Markers CSV")
+    p_aud.add_argument("--media-dir", default=None, help="Optional audio media directory for standalone .asesx files")
+    p_aud.add_argument("--no-zip", action="store_true", help="Skip creating the portable .zip archive")
+    p_aud.add_argument("--no-fcp7", action="store_true", help="Skip generating the backup Final Cut Pro 7 XML")
+    p_aud.add_argument("--no-csv", action="store_true", help="Skip generating the Adobe Audition Markers CSV")
+    p_aud.add_argument("--overwrite", action="store_true", help="Allow overwriting an existing non-empty output folder")
+    p_aud.set_defaults(func=_cmd_export_audition)
 
     p_un = sub.add_parser("uninstall", help="Clean browser-profile/temp/logs while preserving all user audio and projects")
     p_un.add_argument("--install-root", default=None)
