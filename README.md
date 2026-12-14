@@ -22,8 +22,6 @@
 
 ---
 
-## Why This Exists
-
 AI assistants can reason about audio workflows, loudness targets, and multitrack arrangements—but normally cannot drive a real DAW safely or transparently.
 
 **Audio Studio Multi-Agent MCP** connects **GitHub Copilot (VS Code), Claude Desktop, Claude Code, OpenAI Codex CLI, Google Antigravity, Cursor, ChatGPT, and custom Python agents** to an **unmodified local HeyPuter Audio Studio** running strictly on `127.0.0.1` inside a **visible headed Chromium window**. You watch every menu action, DSP effect, multitrack mix, and export happen live—with instant pause/resume for manual tweaking, cryptographic source-file protection, and independent FFmpeg/Python QA validation.
