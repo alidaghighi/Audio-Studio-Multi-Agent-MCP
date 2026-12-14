@@ -1,7 +1,7 @@
 {
   "name": "ai-audiostudio",
   "displayName": "HeyPuter Audio Studio MCP",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "description": "Control an unmodified local HeyPuter Audio Studio instance in live headed Chromium via MCP with source protection, exclusive session locks, and independent FFmpeg/Python QA.",
   "author": "HeyPuter Audio Studio MCP Contributors",
   "license": "MIT",
